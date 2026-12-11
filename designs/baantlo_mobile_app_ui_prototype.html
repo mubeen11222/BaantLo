@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BaantLo — Interactive Mobile UI Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              primary: '#173F35',
+              primaryDark: '#102D26',
+              secondary: '#2E7D5B',
+              secondaryDark: '#236247',
+              bg: '#F4F5EF',
+              border: '#E5E7DF',
+              accent: '#F2B66D',
+              accentDark: '#E5A352'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.22s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="bg-[#E9EBE3] text-[#173F35] min-h-screen flex flex-col items-center justify-center sm:py-5 sm:px-4">
+
+  <!-- Desktop Reference Header + Color Palette Swatch Pill Strip -->
+  <header class="hidden sm:flex flex-col w-full max-w-[400px] mb-3 px-1 gap-2">
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-brand-primary"></span>
+          <h1 class="text-sm font-extrabold text-brand-primary tracking-tight">BaantLo UI Prototype</h1>
+        </div>
+        <p class="text-[11px] text-[#173F35]/65">Interactive mobile draft • Islamabad, PK</p>
+      </div>
+      <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white border border-brand-border text-brand-primary shadow-xs">7 Interactive Screens</span>
+    </div>
+
+    <!-- Non-intrusive 4-Color Palette Swatch Pill Strip -->
+    <div class="flex items-center justify-between bg-white/90 backdrop-blur-xs border border-brand-border rounded-full px-3 py-1.5 shadow-xs">
+      <div class="flex items-center gap-1.5">
+        <span class="w-3.5 h-3.5 rounded-full bg-[#173F35] border border-black/10"></span>
+        <span class="text-[10px] font-bold text-[#173F35]">#173F35</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-3.5 h-3.5 rounded-full bg-[#2E7D5B] border border-black/10"></span>
+        <span class="text-[10px] font-bold text-[#173F35]">#2E7D5B</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-3.5 h-3.5 rounded-full bg-[#F4F5EF] border border-[#173F35]/20"></span>
+        <span class="text-[10px] font-bold text-[#173F35]">#F4F5EF</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-3.5 h-3.5 rounded-full bg-[#F2B66D] border border-black/10"></span>
+        <span class="text-[10px] font-bold text-[#173F35]">#F2B66D</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Centered Realistic Mobile Phone Frame -->
+  <main class="relative w-full h-[100dvh] sm:w-[395px] sm:h-[812px] sm:max-h-[86vh] bg-brand-bg sm:rounded-[40px] sm:border-[8px] sm:border-[#112A24] sm:shadow-2xl overflow-hidden flex flex-col">
+
+    <!-- Status Bar (Desktop Frame Polish) -->
+    <div class="hidden sm:flex items-center justify-between px-6 pt-2.5 pb-1 bg-white text-[11px] font-semibold text-brand-primary shrink-0 z-20">
+      <span>12:23</span>
+      <div class="w-20 h-4 bg-[#112A24] rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3C7.46 3 3.34 4.78.29 7.67c-.18.18-.29.43-.29.71 0 .28.11.53.29.71l11 11c.18.18.43.29.71.29s.53-.11.71-.29l11-11c.18-.18.29-.43.29-.71 0-.28-.11-.53-.29-.71C20.66 4.78 16.54 3 12 3z"/></svg>
+        <div class="w-5 h-2.5 border border-brand-primary rounded-[3px] p-[1px] flex items-center"><div class="w-3.5 h-full bg-brand-primary rounded-[1px]"></div></div>
+      </div>
+    </div>
+
+    <!-- Active Screen Viewport -->
+    <div id="app-viewport" class="flex-1 overflow-y-auto no-scrollbar relative bg-brand-bg">
+      <!-- Dynamic screen content rendered by JS -->
+    </div>
+
+    <!-- Persistent Bottom Navigation Bar (5 slots with prominent raised '+' in #F2B66D) -->
+    <nav id="bottom-nav" class="bg-white border-t border-brand-border px-2 pt-1.5 pb-2.5 sm:pb-3 shrink-0 z-30">
+      <div class="grid grid-cols-5 items-end relative">
+        <!-- 1. Home -->
+        <button onclick="navigateTab('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center py-1 text-[#173F35]/45 hover:text-brand-primary transition">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span class="text-[10px] font-semibold">Home</span>
+        </button>
+
+        <!-- 2. Map -->
+        <button onclick="navigateTab('map')" data-tab="map" class="nav-btn flex flex-col items-center justify-center py-1 text-[#173F35]/45 hover:text-brand-primary transition">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="text-[10px] font-semibold">Map</span>
+        </button>
+
+        <!-- 3. Prominent Raised Center '+' FAB (#F2B66D bg, #173F35 icon) -->
+        <div class="flex flex-col items-center justify-center -mt-6">
+          <button onclick="navigateTab('add')" aria-label="List an item" class="w-[54px] h-[54px] rounded-2xl bg-brand-accent text-brand-primary shadow-lg shadow-[#173F35]/20 flex items-center justify-center hover:bg-brand-accentDark active:scale-95 transition border-4 border-white">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </button>
+          <span class="text-[10px] font-bold text-brand-primary mt-0.5">Rent Out</span>
+        </div>
+
+        <!-- 4. Chat -->
+        <button onclick="navigateTab('chat')" data-tab="chat" class="nav-btn relative flex flex-col items-center justify-center py-1 text-[#173F35]/45 hover:text-brand-primary transition">
+          <div class="relative">
+            <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+            <span id="chat-badge" class="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-brand-accent text-brand-primary text-[9px] font-extrabold flex items-center justify-center">2</span>
+          </div>
+          <span class="text-[10px] font-semibold">Chat</span>
+        </button>
+
+        <!-- 5. Profile -->
+        <button onclick="navigateTab('profile')" data-tab="profile" class="nav-btn flex flex-col items-center justify-center py-1 text-[#173F35]/45 hover:text-brand-primary transition">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+          <span class="text-[10px] font-semibold">Profile</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- WhatsApp Handoff Bottom Sheet -->
+    <div id="wa-sheet" class="hidden absolute inset-0 z-50 bg-[#173F35]/50 backdrop-blur-[1px] flex items-end">
+      <div class="w-full bg-white rounded-t-3xl p-5 shadow-2xl animate-slide-up border-t border-brand-border">
+        <div class="w-10 h-1 bg-brand-border rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-2xl bg-brand-secondary/15 text-brand-secondary flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.391c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.016-1.313-4.984-4.359-5.141-4.563-.141-.203-1.219-1.625-1.219-3.109s.766-2.203 1.047-2.5c.266-.297.594-.375.797-.375h.578c.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.094.203-.156.328-.297.5-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.141.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.109 1.719.813 2.016.953.297.156.5.219.578.344.078.141.078.797-.172 1.5z"/></svg>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold text-brand-primary">Continue on WhatsApp</h3>
+            <p id="wa-sheet-subtitle" class="text-xs text-[#173F35]/65 truncate">Quickly coordinate pickup & timing</p>
+          </div>
+        </div>
+        <div class="bg-brand-bg border border-brand-border rounded-2xl p-3.5 mb-4 flex items-center justify-between">
+          <div>
+            <p id="wa-sheet-owner" class="text-xs font-semibold text-[#173F35]/65">Owner</p>
+            <p id="wa-sheet-number" class="text-base font-extrabold text-brand-primary tracking-wide">+92 300 5128940</p>
+          </div>
+          <button onclick="copyWhatsAppNumber()" class="px-3 py-1.5 rounded-xl bg-white border border-brand-border text-xs font-bold text-brand-primary hover:bg-brand-bg active:scale-95 transition">
+            Copy
+          </button>
+        </div>
+        <div class="flex gap-2.5">
+          <button onclick="closeWhatsAppSheet()" class="flex-1 py-3 rounded-2xl bg-brand-bg text-brand-primary text-sm font-semibold border border-brand-border hover:bg-[#EAECE3] transition">Cancel</button>
+          <button onclick="mockOpenWhatsApp()" class="flex-[1.6] py-3 rounded-2xl bg-brand-secondary text-white text-sm font-bold shadow-md hover:bg-brand-secondaryDark active:scale-[0.98] transition">Open WhatsApp</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification inside phone frame -->
+    <div id="toast" class="hidden absolute top-14 left-4 right-4 z-50 bg-brand-primary text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-fade-in">
+      <span class="w-2.5 h-2.5 rounded-full bg-brand-accent shrink-0"></span>
+      <span id="toast-msg">Action completed</span>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. APP DATA & LIVE STATE
+    // =========================================================================
+    const CATEGORIES = [
+      { id: 'cars', name: 'Cars & Bikes', emoji: '🚗' },
+      { id: 'tools', name: 'Power Tools', emoji: '🛠️' },
+      { id: 'devices', name: 'Devices & Cameras', emoji: '📷' },
+      { id: 'audio', name: 'Speakers & Projectors', emoji: '📽️' },
+      { id: 'camping', name: 'Camping & Sports', emoji: '⛺' },
+      { id: 'ladders', name: 'Ladders & Home', emoji: '🪜' }
+    ];
+
+    let items = [
+      {
+        id: 'item-1',
+        title: 'Bosch 18V Cordless Drill Kit',
+        category: 'tools',
+        price: 800,
+        distance: 0.6,
+        sector: 'F-10 Markaz',
+        rating: 4.9,
+        owner: 'Usman Tariq',
+        whatsapp: '+92 300 5128940',
+        responseTime: 'Usually replies in 10 mins',
+        condition: 'Like New',
+        description: 'Includes 2 rechargeable batteries, fast charger, and a 24-piece masonry & wood drill bit set. Ideal for home DIY projects.',
+        emoji: '🔩',
+        mapX: 22, mapY: 56,
+        isMine: false
+      },
+      {
+        id: 'item-2',
+        title: 'Honda Civic 2022 RS Turbo',
+        category: 'cars',
+        price: 8500,
+        distance: 1.4,
+        sector: 'F-8/3, Islamabad',
+        rating: 4.8,
+        owner: 'Bilal Ahmed',
+        whatsapp: '+92 321 9845120',
+        responseTime: 'Usually replies in 15 mins',
+        condition: 'Mint Condition',
+        description: 'Well-maintained Civic RS available for daily self-drive or with driver within Islamabad/Rawalpindi. CNIC verification required.',
+        emoji: '🚗',
+        mapX: 74, mapY: 36,
+        isMine: false
+      },
+      {
+        id: 'item-3',
+        title: 'Canon EOS DSLR + 50mm Lens',
+        category: 'devices',
+        price: 3500,
+        distance: 2.1,
+        sector: 'E-7 Hillside',
+        rating: 5.0,
+        owner: 'Hina Malik',
+        whatsapp: '+92 333 4412098',
+        responseTime: 'Usually replies in 5 mins',
+        condition: 'Excellent',
+        description: 'DSLR camera with 50mm portrait lens, 2 batteries, 64GB SD card, and padded camera bag. Great for events & university shoots.',
+        emoji: '📷',
+        mapX: 68, mapY: 18,
+        isMine: false
+      },
+      {
+        id: 'item-4',
+        title: 'Epson Full HD Portable Projector',
+        category: 'audio',
+        price: 1800,
+        distance: 1.2,
+        sector: 'G-9/4, Islamabad',
+        rating: 4.7,
+        owner: 'Hamza Khan',
+        whatsapp: '+92 345 8821904',
+        responseTime: 'Usually replies in 20 mins',
+        condition: 'Good',
+        description: '3200 lumens bright portable projector with HDMI cable & tripod stand. Perfect for cricket match nights or movie setups.',
+        emoji: '📽️',
+        mapX: 52, mapY: 74,
+        isMine: false
+      },
+      {
+        id: 'item-5',
+        title: '4-Person Waterproof Camping Tent',
+        category: 'camping',
+        price: 1200,
+        distance: 0.4,
+        sector: 'F-9 Park Side',
+        rating: 4.9,
+        owner: 'Ali Raza',
+        whatsapp: '+92 301 7765432',
+        responseTime: 'Usually replies in 5 mins',
+        condition: 'Like New',
+        description: 'Easy-pitch 4-person double-layer tent with rainfly and 2 sleeping mats. Used twice on Margalla & Naran trips.',
+        emoji: '⛺',
+        mapX: 47, mapY: 44,
+        isMine: true
+      },
+      {
+        id: 'item-6',
+        title: '16ft Aluminum Extension Ladder',
+        category: 'ladders',
+        price: 600,
+        distance: 0.9,
+        sector: 'F-10/2, Islamabad',
+        rating: 4.6,
+        owner: 'Kamran Siddiqui',
+        whatsapp: '+92 312 6540981',
+        responseTime: 'Usually replies in 30 mins',
+        condition: 'Sturdy / Good',
+        description: 'Lightweight foldable aluminum ladder, extends up to 16 feet. Great for painting, AC cleaning, or roof access.',
+        emoji: '🪜',
+        mapX: 18, mapY: 36,
+        isMine: false
+      },
+      {
+        id: 'item-7',
+        title: 'JBL PartyBox 110 Speaker',
+        category: 'audio',
+        price: 2200,
+        distance: 1.5,
+        sector: 'F-7 Markaz',
+        rating: 4.9,
+        owner: 'Zainab Noor',
+        whatsapp: '+92 300 9981234',
+        responseTime: 'Usually replies in 10 mins',
+        condition: 'Like New',
+        description: '160W powerful bass with dynamic LED light ring and wireless mic included. 12-hour battery backup for dholkis & get-togethers.',
+        emoji: '🔊',
+        mapX: 84, mapY: 26,
+        isMine: false
+      }
+    ];
+
+    let chats = [
+      {
+        id: 'chat-1',
+        itemId: 'item-1',
+        itemTitle: 'Bosch 18V Cordless Drill Kit',
+        contactName: 'Usman Tariq',
+        whatsapp: '+92 300 5128940',
+        unread: 1,
+        time: '11:42 AM',
+        messages: [
+          { from: 'me', text: 'Assalam-o-Alaikum! Is the Bosch drill available for tomorrow?', time: '11:38 AM' },
+          { from: 'them', text: 'Walaikum Assalam! Yes, it is fully charged and ready for pickup from F-10.', time: '11:42 AM' }
+        ]
+      },
+      {
+        id: 'chat-2',
+        itemId: 'item-3',
+        itemTitle: 'Canon EOS DSLR + 50mm Lens',
+        contactName: 'Hina Malik',
+        whatsapp: '+92 333 4412098',
+        unread: 1,
+        time: 'Yesterday',
+        messages: [
+          { from: 'me', text: 'Hi Hina, does the camera rental include a tripod?', time: 'Yesterday' },
+          { from: 'them', text: 'I can include a lightweight tripod for free if you book for 2+ days!', time: 'Yesterday' }
+        ]
+      }
+    ];
+
+    let myRentals = [
+      {
+        id: 'rent-1',
+        itemId: 'item-4',
+        title: 'Epson Full HD Portable Projector',
+        days: 2,
+        total: 3600,
+        status: 'Confirmed',
+        owner: 'Hamza Khan',
+        emoji: '📽️'
+      }
+    ];
+
+    let state = {
+      screen: 'home',         // 'home' | 'category' | 'detail' | 'map' | 'add' | 'chat' | 'chatThread' | 'profile'
+      activeTab: 'home',
+      searchQuery: '',
+      selectedCategory: null,
+      categorySort: 'nearest', // 'nearest' | 'lowest' | 'top'
+      selectedItemId: null,
+      detailDays: 2,
+      previousScreen: 'home',
+      selectedMapPinId: 'item-5',
+      activeChatId: null,
+      profileTab: 'listings',
+      addPhotoUploaded: false,
+      waSheetData: null
+    };
+
+    // =========================================================================
+    // 2. HELPERS & NAVIGATION
+    // =========================================================================
+    function formatPKR(num) {
+      return 'Rs ' + Number(num).toLocaleString('en-PK');
+    }
+
+    function getCategoryMeta(catId) {
+      return CATEGORIES.find(c => c.id === catId) || CATEGORIES[0];
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+    }
+
+    function updateNavHighlight() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle('text-brand-primary', isActive);
+        btn.classList.toggle('text-[#173F35]/45', !isActive);
+      });
+      const unreadTotal = chats.reduce((sum, c) => sum + c.unread, 0);
+      const badge = document.getElementById('chat-badge');
+      if (unreadTotal > 0) {
+        badge.textContent = unreadTotal;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function navigateTab(tab) {
+      state.activeTab = tab;
+      state.screen = tab;
+      render();
+      document.getElementById('app-viewport').scrollTop = 0;
+    }
+
+    function openCategory(catId) {
+      state.selectedCategory = catId;
+      state.categorySort = 'nearest';
+      state.screen = 'category';
+      render();
+      document.getElementById('app-viewport').scrollTop = 0;
+    }
+
+    function openItemDetail(itemId, fromScreen) {
+      state.previousScreen = fromScreen || state.screen;
+      state.selectedItemId = itemId;
+      state.detailDays = 2;
+      state.screen = 'detail';
+      render();
+      document.getElementById('app-viewport').scrollTop = 0;
+    }
+
+    function goBack() {
+      if (state.screen === 'category') {
+        state.screen = 'home';
+        state.activeTab = 'home';
+      } else if (state.screen === 'detail') {
+        state.screen = state.previousScreen || 'home';
+      } else if (state.screen === 'chatThread') {
+        state.screen = 'chat';
+        state.activeTab = 'chat';
+      } else {
+        state.screen = 'home';
+        state.activeTab = 'home';
+      }
+      render();
+    }
+
+    // =========================================================================
+    // 3. WHATSAPP HANDOFF SHEET
+    // =========================================================================
+    function openWhatsAppSheet(owner, number, itemTitle) {
+      state.waSheetData = { owner, number, itemTitle };
+      document.getElementById('wa-sheet-owner').textContent = owner;
+      document.getElementById('wa-sheet-number').textContent = number;
+      document.getElementById('wa-sheet-subtitle').textContent = `Regarding: ${itemTitle}`;
+      document.getElementById('wa-sheet').classList.remove('hidden');
+    }
+
+    function closeWhatsAppSheet() {
+      document.getElementById('wa-sheet').classList.add('hidden');
+    }
+
+    function copyWhatsAppNumber() {
+      if (!state.waSheetData) return;
+      const temp = document.createElement('textarea');
+      temp.value = state.waSheetData.number;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast('WhatsApp number copied!');
+      } catch (e) {
+        showToast('Number: ' + state.waSheetData.number);
+      }
+      document.body.removeChild(temp);
+    }
+
+    function mockOpenWhatsApp() {
+      closeWhatsAppSheet();
+      showToast(`Opening WhatsApp chat with ${state.waSheetData.owner}...`);
+    }
+
+    // =========================================================================
+    // 4. INTERACTIVE ACTIONS
+    // =========================================================================
+    function changeDetailDays(delta) {
+      state.detailDays = Math.max(1, Math.min(14, state.detailDays + delta));
+      render();
+    }
+
+    function startChatWithItem(itemId) {
+      const item = items.find(i => i.id === itemId);
+      if (!item) return;
+      let existing = chats.find(c => c.itemId === item.id);
+      if (!existing) {
+        existing = {
+          id: 'chat-' + Date.now(),
+          itemId: item.id,
+          itemTitle: item.title,
+          contactName: item.owner,
+          whatsapp: item.whatsapp,
+          unread: 0,
+          time: 'Just now',
+          messages: [
+            { from: 'them', text: `Assalam-o-Alaikum! Thanks for checking out my ${item.title}. Let me know what dates you need it.`, time: 'Just now' }
+          ]
+        };
+        chats.unshift(existing);
+      }
+      openChatThread(existing.id);
+    }
+
+    function openChatThread(chatId) {
+      const chat = chats.find(c => c.id === chatId);
+      if (chat) chat.unread = 0;
+      state.activeChatId = chatId;
+      state.activeTab = 'chat';
+      state.screen = 'chatThread';
+      render();
+      setTimeout(() => {
+        const msgBox = document.getElementById('chat-messages');
+        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+      }, 20);
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      const chat = chats.find(c => c.id === state.activeChatId);
+      if (!chat) return;
+      chat.messages.push({ from: 'me', text, time: 'Now' });
+      chat.time = 'Now';
+      input.value = '';
+      render();
+      setTimeout(() => {
+        const msgBox = document.getElementById('chat-messages');
+        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+      }, 20);
+    }
+
+    function handleAddPhotoClick() {
+      state.addPhotoUploaded = !state.addPhotoUploaded;
+      render();
+    }
+
+    function submitNewListing(e) {
+      e.preventDefault();
+      const title = document.getElementById('add-title').value.trim();
+      const category = document.getElementById('add-category').value;
+      const price = parseInt(document.getElementById('add-price').value, 10) || 1000;
+      const sector = document.getElementById('add-sector').value.trim() || 'F-9, Islamabad';
+      const whatsapp = document.getElementById('add-wa').value.trim() || '+92 301 7765432';
+      const description = document.getElementById('add-desc').value.trim() || 'Available for local pickup in Islamabad.';
+
+      if (!title) {
+        showToast('Please enter an item name.');
+        return;
+      }
+
+      const catMeta = getCategoryMeta(category);
+      const newItem = {
+        id: 'item-' + Date.now(),
+        title,
+        category,
+        price,
+        distance: 0.3,
+        sector,
+        rating: 5.0,
+        owner: 'Ali Raza',
+        whatsapp,
+        responseTime: 'Usually replies in 5 mins',
+        condition: 'Like New',
+        description,
+        emoji: catMeta.emoji,
+        mapX: Math.floor(25 + Math.random() * 50),
+        mapY: Math.floor(25 + Math.random() * 50),
+        isMine: true
+      };
+
+      items.unshift(newItem);
+      state.addPhotoUploaded = false;
+      state.activeTab = 'home';
+      state.screen = 'home';
+      render();
+      showToast(`"${title}" is now live on BaantLo!`);
+    }
+
+    // =========================================================================
+    // 5. SCREEN RENDERERS
+    // =========================================================================
+    function renderHomeScreen() {
+      const q = state.searchQuery.toLowerCase().trim();
+      const filteredItems = q
+        ? items.filter(i => i.title.toLowerCase().includes(q) || i.sector.toLowerCase().includes(q) || getCategoryMeta(i.category).name.toLowerCase().includes(q))
+        : items;
+
+      const catCards = CATEGORIES.map(cat => {
+        const count = items.filter(i => i.category === cat.id).length;
+        return `
+          <button onclick="openCategory('${cat.id}')" class="bg-white rounded-2xl p-3 border border-brand-border hover:border-brand-secondary active:scale-[0.98] transition text-left flex flex-col justify-between shadow-xs">
+            <div class="w-10 h-10 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-xl mb-2">${cat.emoji}</div>
+            <div>
+              <p class="text-[11px] font-bold text-brand-primary leading-tight">${cat.name}</p>
+              <p class="text-[10px] text-[#173F35]/55 font-medium mt-0.5">${count} ${count === 1 ? 'ad' : 'ads'}</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const itemCards = renderItemCardsHTML(filteredItems, 'home');
+
+      return `
+        <div class="pb-6">
+          <!-- Top App Bar -->
+          <div class="bg-white px-4 pt-3 pb-3.5 border-b border-brand-border sticky top-0 z-10">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h1 class="text-xl font-extrabold text-brand-primary tracking-tight leading-none">BaantLo</h1>
+                <p class="text-[10px] font-medium text-[#173F35]/60 mt-0.5">Jo pada hai, BaantLo!</p>
+              </div>
+              <button onclick="navigateTab('map')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-bg text-brand-primary text-[11px] font-bold border border-brand-border hover:border-brand-secondary transition">
+                <span class="w-2 h-2 rounded-full bg-brand-secondary"></span> F-9, Islamabad
+              </button>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="relative">
+              <svg class="w-4 h-4 text-[#173F35]/45 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <input
+                type="text"
+                value="${state.searchQuery}"
+                oninput="state.searchQuery = this.value; renderHomeSearchOnly();"
+                placeholder="Search drills, DSLR, cars, tents..."
+                class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs font-medium text-brand-primary placeholder:text-[#173F35]/45 focus:outline-none focus:ring-2 focus:ring-brand-secondary/35 focus:bg-white transition"
+              />
+            </div>
+          </div>
+
+          <div class="px-4 pt-4 space-y-5">
+            <!-- Promo Banner (#173F35 with #F2B66D CTA) -->
+            <div class="bg-brand-primary rounded-2xl p-4 text-white relative overflow-hidden shadow-md">
+              <div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-brand-secondary/30"></div>
+              <span class="inline-block px-2 py-0.5 rounded-full bg-brand-accent/20 text-brand-accent text-[10px] font-bold mb-1.5">LOCAL P2P RENTALS</span>
+              <h2 class="text-sm font-extrabold leading-snug">Got unused gear at home?</h2>
+              <p class="text-[11px] text-white/75 mt-0.5 mb-3">List tools, cameras, or camping gear and earn extra cash safely.</p>
+              <button onclick="navigateTab('add')" class="px-3.5 py-2 rounded-xl bg-brand-accent text-brand-primary text-xs font-extrabold hover:bg-brand-accentDark active:scale-95 transition shadow-sm">
+                Earn from idle items →
+              </button>
+            </div>
+
+            <!-- Browse Categories (6-item grid) -->
+            <section>
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-sm font-extrabold text-brand-primary">Browse Categories</h2>
+                <span class="text-[11px] text-[#173F35]/55 font-medium">Tap to open</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5">
+                ${catCards}
+              </div>
+            </section>
+
+            <!-- Trending Near You -->
+            <section>
+              <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-sm font-extrabold text-brand-primary">${q ? 'Search Results' : 'Trending Near You'}</h2>
+                <button onclick="navigateTab('map')" class="text-xs font-bold text-brand-secondary hover:underline">See on Map</button>
+              </div>
+              <div id="home-items-list" class="space-y-2.5">
+                ${itemCards}
+              </div>
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderItemCardsHTML(list, fromScreen) {
+      if (!list.length) {
+        return `
+          <div class="bg-white rounded-2xl p-6 text-center border border-brand-border">
+            <p class="text-2xl mb-1">🔍</p>
+            <p class="text-sm font-bold text-brand-primary">No matching items found</p>
+          </div>
+        `;
+      }
+      return list.map(item => {
+        const cat = getCategoryMeta(item.category);
+        return `
+          <div onclick="openItemDetail('${item.id}', '${fromScreen}')" class="bg-white rounded-2xl p-3 border border-brand-border hover:border-brand-secondary transition cursor-pointer flex gap-3 items-center shadow-xs">
+            <div class="w-20 h-20 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-3xl shrink-0 relative">
+              ${item.emoji}
+              ${item.isMine ? '<span class="absolute top-1 left-1 bg-brand-accent text-brand-primary text-[8px] font-extrabold px-1.5 py-0.5 rounded-md">YOURS</span>' : ''}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-secondary/12 text-brand-secondary truncate">${cat.name}</span>
+                <span class="text-[10px] font-semibold text-[#173F35]/55 shrink-0">📍 ${item.distance} km</span>
+              </div>
+              <h3 class="text-sm font-bold text-brand-primary truncate mt-1">${item.title}</h3>
+              <p class="text-[11px] text-[#173F35]/60 truncate">${item.sector}</p>
+              <div class="flex items-center justify-between mt-1.5">
+                <span class="text-sm font-extrabold text-brand-primary">${formatPKR(item.price)}<span class="text-[10px] font-medium text-[#173F35]/50">/day</span></span>
+                <span class="text-[11px] font-bold text-brand-primary bg-brand-accent/30 px-1.5 py-0.5 rounded-md">★ ${item.rating}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHomeSearchOnly() {
+      const q = state.searchQuery.toLowerCase().trim();
+      const filteredItems = q
+        ? items.filter(i => i.title.toLowerCase().includes(q) || i.sector.toLowerCase().includes(q) || getCategoryMeta(i.category).name.toLowerCase().includes(q))
+        : items;
+      const listEl = document.getElementById('home-items-list');
+      if (listEl) listEl.innerHTML = renderItemCardsHTML(filteredItems, 'home');
+    }
+
+    function renderCategoryScreen() {
+      const cat = getCategoryMeta(state.selectedCategory);
+      let list = items.filter(i => i.category === cat.id);
+
+      if (state.categorySort === 'nearest') list = [...list].sort((a, b) => a.distance - b.distance);
+      if (state.categorySort === 'lowest') list = [...list].sort((a, b) => a.price - b.price);
+      if (state.categorySort === 'top') list = [...list].sort((a, b) => b.rating - a.rating);
+
+      const chips = [
+        { id: 'nearest', label: 'Nearest' },
+        { id: 'lowest', label: 'Lowest Price' },
+        { id: 'top', label: 'Top Rated' }
+      ].map(ch => `
+        <button onclick="state.categorySort='${ch.id}'; render();" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${state.categorySort === ch.id ? 'bg-brand-secondary text-white shadow-xs' : 'bg-brand-bg text-brand-primary border border-brand-border'}">
+          ${ch.label}
+        </button>
+      `).join('');
+
+      return `
+        <div class="pb-6 animate-fade-in">
+          <div class="bg-white px-4 pt-3 pb-3 border-b border-brand-border sticky top-0 z-10">
+            <div class="flex items-center gap-3 mb-3">
+              <button onclick="goBack()" class="w-9 h-9 rounded-full bg-brand-bg border border-brand-border flex items-center justify-center text-brand-primary font-bold hover:bg-[#EAECE3] transition">←</button>
+              <div>
+                <h1 class="text-base font-extrabold text-brand-primary flex items-center gap-1.5">${cat.emoji} ${cat.name}</h1>
+                <p class="text-[11px] text-[#173F35]/60">${list.length} rental ${list.length === 1 ? 'ad' : 'ads'} in Islamabad</p>
+              </div>
+            </div>
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              ${chips}
+            </div>
+          </div>
+          <div class="p-4 space-y-2.5">
+            ${renderItemCardsHTML(list, 'category')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderItemDetailScreen() {
+      const item = items.find(i => i.id === state.selectedItemId) || items[0];
+      const cat = getCategoryMeta(item.category);
+      const total = item.price * state.detailDays;
+
+      return `
+        <div class="pb-24 animate-fade-in">
+          <!-- Visual Showcase Header -->
+          <div class="relative h-52 bg-brand-primary flex items-center justify-center">
+            <button onclick="goBack()" class="absolute top-3 left-3 w-9 h-9 rounded-full bg-white text-brand-primary shadow-md flex items-center justify-center font-bold">←</button>
+            <div class="w-24 h-24 rounded-3xl bg-white/10 border border-white/15 flex items-center justify-center text-6xl">
+              ${item.emoji}
+            </div>
+            <div class="absolute bottom-3 left-3 flex gap-1.5">
+              <span class="px-2.5 py-1 rounded-full bg-brand-secondary text-white text-[10px] font-bold">${cat.name}</span>
+              <span class="px-2.5 py-1 rounded-full bg-brand-accent text-brand-primary text-[10px] font-extrabold">${item.condition}</span>
+            </div>
+          </div>
+
+          <div class="p-4 space-y-3.5">
+            <!-- Title & Rate -->
+            <div class="bg-white rounded-2xl p-4 border border-brand-border">
+              <div class="flex items-start justify-between gap-2">
+                <h1 class="text-base font-extrabold text-brand-primary leading-snug">${item.title}</h1>
+                <span class="text-xs font-extrabold text-brand-primary bg-brand-accent/35 px-2 py-1 rounded-lg shrink-0">★ ${item.rating}</span>
+              </div>
+              <p class="text-xs text-[#173F35]/65 mt-1">📍 ${item.sector} • ${item.distance} km away</p>
+              <div class="mt-2.5 flex items-baseline gap-1">
+                <span class="text-2xl font-extrabold text-brand-primary">${formatPKR(item.price)}</span>
+                <span class="text-xs font-medium text-[#173F35]/55">/ day</span>
+              </div>
+            </div>
+
+            <!-- Interactive Rental Days Selector -->
+            <div class="bg-white rounded-2xl p-3.5 border border-brand-border flex items-center justify-between">
+              <div>
+                <p class="text-xs font-extrabold text-brand-primary">Rental Duration</p>
+                <p class="text-[11px] text-[#173F35]/65">Total: <strong class="text-brand-secondary text-xs">${formatPKR(total)}</strong></p>
+              </div>
+              <div class="flex items-center gap-2 bg-brand-bg border border-brand-border rounded-xl p-1">
+                <button onclick="changeDetailDays(-1)" class="w-8 h-8 rounded-lg bg-white text-brand-primary font-extrabold border border-brand-border hover:bg-brand-bg">−</button>
+                <span class="text-xs font-extrabold text-brand-primary min-w-[48px] text-center">${state.detailDays} ${state.detailDays === 1 ? 'day' : 'days'}</span>
+                <button onclick="changeDetailDays(1)" class="w-8 h-8 rounded-lg bg-white text-brand-primary font-extrabold border border-brand-border hover:bg-brand-bg">+</button>
+              </div>
+            </div>
+
+            <!-- Description -->
+            <div class="bg-white rounded-2xl p-3.5 border border-brand-border">
+              <h2 class="text-[11px] font-extrabold text-brand-primary uppercase tracking-wider mb-1.5">Description</h2>
+              <p class="text-xs text-[#173F35]/75 leading-relaxed">${item.description}</p>
+            </div>
+
+            <!-- Owner Card -->
+            <div class="bg-white rounded-2xl p-3.5 border border-brand-border flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-brand-primary text-brand-accent font-extrabold text-sm flex items-center justify-center">
+                  ${item.owner.split(' ').map(w => w[0]).join('').slice(0, 2)}
+                </div>
+                <div>
+                  <p class="text-xs font-extrabold text-brand-primary flex items-center gap-1.5">
+                    ${item.owner}
+                    <span class="px-1.5 py-0.5 rounded-full bg-brand-secondary/15 text-brand-secondary text-[9px] font-bold">✓ Verified</span>
+                  </p>
+                  <p class="text-[11px] text-[#173F35]/55">${item.responseTime}</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-brand-primary">★ ${item.rating}</span>
+            </div>
+          </div>
+
+          <!-- Sticky Bottom Action Bar: Chat in App (#173F35) + WhatsApp (#2E7D5B) -->
+          <div class="sticky bottom-0 left-0 right-0 bg-white border-t border-brand-border px-4 py-3 flex items-center gap-2.5 z-20">
+            <button onclick="startChatWithItem('${item.id}')" class="flex-1 py-3 rounded-2xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primaryDark active:scale-[0.98] transition shadow-sm flex items-center justify-center gap-1.5">
+              💬 Chat in App
+            </button>
+            <button onclick="openWhatsAppSheet('${item.owner.replace(/'/g, "\\'")}', '${item.whatsapp}', '${item.title.replace(/'/g, "\\'")}')" class="flex-1 py-3 rounded-2xl bg-brand-secondary text-white text-xs font-bold hover:bg-brand-secondaryDark active:scale-[0.98] transition shadow-sm flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.391c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2z"/></svg>
+              WhatsApp
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMapScreen() {
+      const selectedItem = items.find(i => i.id === state.selectedMapPinId) || items[0];
+
+      const pins = items.map(item => {
+        const isSelected = selectedItem && selectedItem.id === item.id;
+        return `
+          <button
+            onclick="state.selectedMapPinId='${item.id}'; render();"
+            style="left: ${item.mapX}%; top: ${item.mapY}%;"
+            class="absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-md transition-transform ${isSelected ? 'bg-brand-accent text-brand-primary scale-110 z-20 ring-4 ring-[#F2B66D]/40 border border-brand-primary/20' : 'bg-brand-secondary text-white hover:scale-105 z-10 border border-white/60'}"
+          >
+            ${formatPKR(item.price)}
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="h-full flex flex-col relative bg-brand-bg">
+          <!-- Floating Header -->
+          <div class="absolute top-3 left-3 right-3 z-20 bg-white/95 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 shadow-md border border-brand-border flex items-center justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-brand-primary">Nearby Rentals Map</p>
+              <p class="text-[10px] text-[#173F35]/60">${items.length} items around F-9, Islamabad</p>
+            </div>
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-brand-secondary/15 text-brand-secondary">● F-9 Live</span>
+          </div>
+
+          <!-- Stylized Vector Map of Islamabad Sectors -->
+          <div class="flex-1 relative overflow-hidden bg-brand-bg">
+            <svg class="w-full h-full object-cover" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice">
+              <rect width="400" height="600" fill="#F4F5EF" />
+              <!-- Margalla Hills / E-7 -->
+              <path d="M0 0 H400 V115 Q300 138 200 112 T0 120 Z" fill="#2E7D5B" fill-opacity="0.16" />
+              <text x="275" y="88" text-anchor="middle" fill="#173F35" fill-opacity="0.7" font-size="11" font-weight="700" font-family="Inter">E-7</text>
+
+              <!-- F-9 Fatima Jinnah Park -->
+              <rect x="135" y="195" width="130" height="145" rx="16" fill="#2E7D5B" fill-opacity="0.22" stroke="#2E7D5B" stroke-opacity="0.4" stroke-width="1.5" />
+              <text x="200" y="272" text-anchor="middle" fill="#173F35" font-size="11" font-weight="800" font-family="Inter">F-9 PARK</text>
+
+              <!-- Main Islamabad Avenues -->
+              <line x1="0" y1="185" x2="400" y2="185" stroke="#FFFFFF" stroke-width="9" />
+              <line x1="0" y1="355" x2="400" y2="355" stroke="#FFFFFF" stroke-width="10" />
+              <line x1="125" y1="110" x2="125" y2="600" stroke="#FFFFFF" stroke-width="8" />
+              <line x1="275" y1="110" x2="275" y2="600" stroke="#FFFFFF" stroke-width="9" />
+
+              <!-- Sector Labels -->
+              <text x="62" y="265" text-anchor="middle" fill="#173F35" fill-opacity="0.55" font-size="12" font-weight="700" font-family="Inter">F-10</text>
+              <text x="338" y="265" text-anchor="middle" fill="#173F35" fill-opacity="0.55" font-size="12" font-weight="700" font-family="Inter">F-8</text>
+              <text x="345" y="155" text-anchor="middle" fill="#173F35" fill-opacity="0.55" font-size="11" font-weight="700" font-family="Inter">F-7</text>
+              <text x="200" y="445" text-anchor="middle" fill="#173F35" fill-opacity="0.55" font-size="12" font-weight="700" font-family="Inter">G-9</text>
+
+              <!-- User's Current Location Dot in F-9 -->
+              <circle cx="195" cy="242" r="15" fill="#173F35" fill-opacity="0.16" />
+              <circle cx="195" cy="242" r="5.5" fill="#173F35" stroke="#FFFFFF" stroke-width="2" />
+            </svg>
+
+            <!-- Clickable Price Pins -->
+            ${pins}
+          </div>
+
+          <!-- Bottom Selected Pin Preview Card -->
+          ${selectedItem ? `
+            <div class="absolute bottom-3 left-3 right-3 z-20 bg-white rounded-2xl p-3.5 shadow-xl border border-brand-border animate-slide-up">
+              <div class="flex items-center gap-3">
+                <div class="w-15 h-15 w-14 h-14 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-3xl shrink-0">
+                  ${selectedItem.emoji}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-brand-secondary">${selectedItem.sector}</span>
+                    <span class="text-[10px] text-[#173F35]/55 font-semibold">${selectedItem.distance} km</span>
+                  </div>
+                  <h3 class="text-sm font-extrabold text-brand-primary truncate">${selectedItem.title}</h3>
+                  <p class="text-xs font-extrabold text-brand-primary mt-0.5">${formatPKR(selectedItem.price)}<span class="text-[10px] font-normal text-[#173F35]/55">/day</span></p>
+                </div>
+              </div>
+              <div class="flex gap-2 mt-3">
+                <button onclick="openWhatsAppSheet('${selectedItem.owner.replace(/'/g, "\\'")}', '${selectedItem.whatsapp}', '${selectedItem.title.replace(/'/g, "\\'")}')" class="px-3.5 py-2.5 rounded-xl bg-brand-secondary/15 text-brand-secondary text-xs font-bold hover:bg-brand-secondary/25 transition">
+                  WhatsApp
+                </button>
+                <button onclick="openItemDetail('${selectedItem.id}', 'map')" class="flex-1 py-2.5 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-primaryDark transition">
+                  View Item Details →
+                </button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderAddScreen() {
+      const catOptions = CATEGORIES.map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join('');
+      return `
+        <div class="pb-6 animate-fade-in">
+          <div class="bg-white px-4 py-3.5 border-b border-brand-border sticky top-0 z-10">
+            <h1 class="text-base font-extrabold text-brand-primary">List an Item for Rent</h1>
+            <p class="text-[11px] text-[#173F35]/60">Jo pada hai, BaantLo — earn daily in PKR</p>
+          </div>
+
+          <form onsubmit="submitNewListing(event)" class="p-4 space-y-3.5">
+            <!-- Mock Photo Picker -->
+            <div onclick="handleAddPhotoClick()" class="cursor-pointer rounded-2xl border-2 border-dashed ${state.addPhotoUploaded ? 'border-brand-secondary bg-brand-secondary/10' : 'border-brand-border bg-white'} p-4 text-center transition">
+              ${state.addPhotoUploaded ? `
+                <div class="flex items-center justify-center gap-3">
+                  <div class="w-12 h-12 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-2xl">📸</div>
+                  <div class="text-left">
+                    <p class="text-xs font-extrabold text-brand-secondary">Sample photo selected ✓</p>
+                    <p class="text-[10px] text-[#173F35]/60">Tap to toggle photo</p>
+                  </div>
+                </div>
+              ` : `
+                <div class="text-2xl mb-1">📷</div>
+                <p class="text-xs font-bold text-brand-primary">Tap to pick item photos</p>
+                <p class="text-[10px] text-[#173F35]/55 mt-0.5">Simulated photo picker for prototype</p>
+              `}
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-brand-primary mb-1">Item Name *</label>
+              <input id="add-title" type="text" required placeholder="e.g., Pressure Washer, GoPro Hero 11" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-brand-primary mb-1">Category</label>
+                <select id="add-category" class="w-full px-3 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35">
+                  ${catOptions}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-brand-primary mb-1">Price / Day (PKR) *</label>
+                <input id="add-price" type="number" required min="100" value="1000" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-brand-primary mb-1">Location / Sector</label>
+                <input id="add-sector" type="text" value="F-9, Islamabad" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-brand-primary mb-1">WhatsApp Number</label>
+                <input id="add-wa" type="text" value="+92 301 7765432" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-brand-primary mb-1">Description</label>
+              <textarea id="add-desc" rows="2" placeholder="Included accessories, condition, pickup timings..." class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-2xl bg-brand-primary text-white text-sm font-extrabold shadow-md hover:bg-brand-primaryDark active:scale-[0.99] transition">
+              Publish Rental Ad
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderChatListScreen() {
+      const rows = chats.map(c => {
+        const lastMsg = c.messages[c.messages.length - 1];
+        return `
+          <div onclick="openChatThread('${c.id}')" class="bg-white rounded-2xl p-3.5 border border-brand-border hover:border-brand-secondary transition cursor-pointer flex items-center gap-3 shadow-xs">
+            <div class="w-11 h-11 rounded-full bg-brand-primary text-brand-accent font-extrabold text-sm flex items-center justify-center shrink-0">
+              ${c.contactName.split(' ').map(w => w[0]).join('').slice(0, 2)}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-extrabold text-brand-primary truncate">${c.contactName}</h3>
+                <span class="text-[10px] text-[#173F35]/50">${c.time}</span>
+              </div>
+              <p class="text-[10px] font-bold text-brand-secondary truncate">${c.itemTitle}</p>
+              <p class="text-xs text-[#173F35]/65 truncate mt-0.5">${lastMsg ? lastMsg.text : ''}</p>
+            </div>
+            ${c.unread > 0 ? `<span class="w-5 h-5 rounded-full bg-brand-accent text-brand-primary text-[10px] font-extrabold flex items-center justify-center shrink-0">${c.unread}</span>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="pb-6 animate-fade-in">
+          <div class="bg-white px-4 py-3.5 border-b border-brand-border sticky top-0 z-10">
+            <h1 class="text-base font-extrabold text-brand-primary">Messages</h1>
+            <p class="text-[11px] text-[#173F35]/60">Chat in-app or switch to WhatsApp anytime</p>
+          </div>
+          <div class="p-4 space-y-2.5">
+            ${rows}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderChatThreadScreen() {
+      const chat = chats.find(c => c.id === state.activeChatId) || chats[0];
+      const bubbles = chat.messages.map(m => `
+        <div class="flex ${m.from === 'me' ? 'justify-end' : 'justify-start'}">
+          <div class="max-w-[78%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${m.from === 'me' ? 'bg-brand-primary text-white rounded-br-sm' : 'bg-white text-brand-primary border border-brand-border rounded-bl-sm'}">
+            <p>${m.text}</p>
+            <p class="text-[9px] mt-1 ${m.from === 'me' ? 'text-white/65 text-right' : 'text-[#173F35]/45'}">${m.time}</p>
+          </div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="h-full flex flex-col bg-brand-bg">
+          <!-- Header with WhatsApp Button -->
+          <div class="bg-white px-3 py-2.5 border-b border-brand-border flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <button onclick="goBack()" class="w-8 h-8 rounded-full bg-brand-bg border border-brand-border flex items-center justify-center text-brand-primary font-bold shrink-0">←</button>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-brand-primary truncate">${chat.contactName}</p>
+                <p class="text-[10px] font-bold text-brand-secondary truncate">${chat.itemTitle}</p>
+              </div>
+            </div>
+            <button onclick="openWhatsAppSheet('${chat.contactName.replace(/'/g, "\\'")}', '${chat.whatsapp}', '${chat.itemTitle.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-full bg-brand-secondary text-white text-[11px] font-bold hover:bg-brand-secondaryDark transition shrink-0 shadow-xs">
+              WhatsApp
+            </button>
+          </div>
+
+          <!-- Messages -->
+          <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-2.5 no-scrollbar">
+            ${bubbles}
+          </div>
+
+          <!-- Input Bar -->
+          <form onsubmit="sendChatMessage(event)" class="bg-white border-t border-brand-border p-2.5 flex items-center gap-2 shrink-0">
+            <input id="chat-input" type="text" placeholder="Type a message..." class="flex-1 px-3.5 py-2.5 rounded-full bg-brand-bg border border-brand-border text-xs text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-secondary/35" />
+            <button type="submit" class="px-4 py-2.5 rounded-full bg-brand-primary text-white text-xs font-bold hover:bg-brand-primaryDark transition">Send</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderProfileScreen() {
+      const myListings = items.filter(i => i.isMine);
+
+      const listingsHTML = myListings.length ? myListings.map(item => `
+        <div onclick="openItemDetail('${item.id}', 'profile')" class="bg-white rounded-2xl p-3 border border-brand-border flex items-center gap-3 cursor-pointer hover:border-brand-secondary transition">
+          <div class="w-14 h-14 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-2xl shrink-0">${item.emoji}</div>
+          <div class="flex-1 min-w-0">
+            <h3 class="text-xs font-extrabold text-brand-primary truncate">${item.title}</h3>
+            <p class="text-[11px] text-[#173F35]/60">${item.sector}</p>
+            <p class="text-xs font-extrabold text-brand-secondary mt-0.5">${formatPKR(item.price)}/day</p>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-1 rounded-full bg-brand-secondary/15 text-brand-secondary">Active</span>
+        </div>
+      `).join('') : `<p class="text-xs text-[#173F35]/60 text-center py-6">You haven't listed any items yet.</p>`;
+
+      const rentalsHTML = myRentals.length ? myRentals.map(r => `
+        <div class="bg-white rounded-2xl p-3 border border-brand-border flex items-center gap-3">
+          <div class="w-14 h-14 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center text-2xl shrink-0">${r.emoji}</div>
+          <div class="flex-1 min-w-0">
+            <h3 class="text-xs font-extrabold text-brand-primary truncate">${r.title}</h3>
+            <p class="text-[11px] text-[#173F35]/60">Owner: ${r.owner} • ${r.days} ${r.days === 1 ? 'day' : 'days'}</p>
+            <p class="text-xs font-extrabold text-brand-primary mt-0.5">${formatPKR(r.total)}</p>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-1 rounded-full bg-brand-accent/35 text-brand-primary">${r.status}</span>
+        </div>
+      `).join('') : `<p class="text-xs text-[#173F35]/60 text-center py-6">No active rentals yet.</p>`;
+
+      return `
+        <div class="pb-6 animate-fade-in">
+          <!-- Profile Header Card (#173F35) -->
+          <div class="bg-brand-primary text-white px-5 pt-6 pb-7 rounded-b-3xl shadow-md">
+            <div class="flex items-center gap-3.5">
+              <div class="w-14 h-14 rounded-2xl bg-brand-accent text-brand-primary flex items-center justify-center text-xl font-extrabold">AR</div>
+              <div>
+                <h1 class="text-lg font-extrabold leading-tight">Ali Raza</h1>
+                <p class="text-xs text-white/75">📍 F-9, Islamabad • ★ 4.9</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-5">
+              <div class="bg-white/10 rounded-xl p-2.5 text-center border border-white/10">
+                <p class="text-sm font-extrabold text-brand-accent">${myListings.length}</p>
+                <p class="text-[9px] text-white/75 font-medium">Items Listed</p>
+              </div>
+              <div class="bg-white/10 rounded-xl p-2.5 text-center border border-white/10">
+                <p class="text-sm font-extrabold text-brand-accent">${myRentals.length}</p>
+                <p class="text-[9px] text-white/75 font-medium">Active Rentals</p>
+              </div>
+              <div class="bg-white/10 rounded-xl p-2.5 text-center border border-white/10">
+                <p class="text-sm font-extrabold text-brand-accent">Rs 14.5k</p>
+                <p class="text-[9px] text-white/75 font-medium">Earnings</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Switchable Tabs -->
+          <div class="px-4 mt-4">
+            <div class="bg-[#E5E7DF] p-1 rounded-xl grid grid-cols-2 gap-1 mb-4">
+              <button onclick="state.profileTab='listings'; render();" class="py-2 rounded-lg text-xs font-extrabold transition ${state.profileTab === 'listings' ? 'bg-white text-brand-primary shadow-xs' : 'text-[#173F35]/65'}">My Listings</button>
+              <button onclick="state.profileTab='rentals'; render();" class="py-2 rounded-lg text-xs font-extrabold transition ${state.profileTab === 'rentals' ? 'bg-white text-brand-primary shadow-xs' : 'text-[#173F35]/65'}">My Rentals</button>
+            </div>
+            <div class="space-y-2.5">
+              ${state.profileTab === 'listings' ? listingsHTML : rentalsHTML}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. MAIN RENDER CONTROLLER
+    // =========================================================================
+    function render() {
+      const viewport = document.getElementById('app-viewport');
+      switch (state.screen) {
+        case 'home':       viewport.innerHTML = renderHomeScreen(); break;
+        case 'category':   viewport.innerHTML = renderCategoryScreen(); break;
+        case 'detail':     viewport.innerHTML = renderItemDetailScreen(); break;
+        case 'map':        viewport.innerHTML = renderMapScreen(); break;
+        case 'add':        viewport.innerHTML = renderAddScreen(); break;
+        case 'chat':       viewport.innerHTML = renderChatListScreen(); break;
+        case 'chatThread': viewport.innerHTML = renderChatThreadScreen(); break;
+        case 'profile':    viewport.innerHTML = renderProfileScreen(); break;
+        default:           viewport.innerHTML = renderHomeScreen();
+      }
+      updateNavHighlight();
+    }
+
+    window.addEventListener('DOMContentLoaded', render);
+  </script>
+</body>
+</html>
