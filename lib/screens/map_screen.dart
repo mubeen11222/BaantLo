@@ -16,7 +16,15 @@ class MapScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedItem = appState.selectedMapItem;
+    final selectedItem = appState.selectedMapItemOrNull;
+    if (selectedItem == null) {
+      return const Center(
+        child: Text(
+          'No listings available on the map yet.',
+          style: TextStyle(color: AppColors.primary, fontSize: 13),
+        ),
+      );
+    }
     // Draw unselected pins first and selected pin on top
     final orderedItems = [
       ...appState.items.where((i) => i.id != selectedItem.id),

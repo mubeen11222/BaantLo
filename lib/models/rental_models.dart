@@ -10,11 +10,55 @@ class RentalCategory {
   });
 }
 
+class UserProfile {
+  final String id;
+  final String fullName;
+  final String email;
+  final String phone;
+  final String sector;
+  final String? avatarUrl;
+  final double rating;
+
+  const UserProfile({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.sector,
+    this.avatarUrl,
+    this.rating = 5.0,
+  });
+
+  String get initials {
+    final parts = fullName.trim().split(RegExp(r'\s+'));
+    final letters = parts.where((p) => p.isNotEmpty).map((p) => p[0]).join();
+    if (letters.isEmpty) return 'U';
+    return letters.length >= 2
+        ? letters.substring(0, 2).toUpperCase()
+        : letters.toUpperCase();
+  }
+
+  factory UserProfile.fromMap(Map<String, dynamic> map) {
+    return UserProfile(
+      id: map['id']?.toString() ?? '',
+      fullName:
+          (map['full_name'] ?? map['name'] ?? 'BaantLo User').toString(),
+      email: (map['email'] ?? '').toString(),
+      phone: (map['phone'] ?? '').toString(),
+      sector: (map['sector'] ?? map['location'] ?? 'F-9, Islamabad').toString(),
+      avatarUrl: map['avatar_url']?.toString(),
+      rating: (map['rating'] as num?)?.toDouble() ?? 5.0,
+    );
+  }
+}
+
 class RentalItem {
   final String id;
+  final String ownerId;
   final String title;
   final String category;
   final int price;
+  final String priceUnit;
   final double distance;
   final String sector;
   final double rating;
@@ -24,15 +68,19 @@ class RentalItem {
   final String condition;
   final String description;
   final String emoji;
+  final List<String> imageUrls;
+  final bool isAvailable;
   final double mapX;
   final double mapY;
   final bool isMine;
 
   const RentalItem({
     required this.id,
+    this.ownerId = '',
     required this.title,
     required this.category,
     required this.price,
+    this.priceUnit = 'day',
     required this.distance,
     required this.sector,
     required this.rating,
@@ -42,6 +90,8 @@ class RentalItem {
     required this.condition,
     required this.description,
     required this.emoji,
+    this.imageUrls = const [],
+    this.isAvailable = true,
     required this.mapX,
     required this.mapY,
     required this.isMine,
@@ -50,48 +100,188 @@ class RentalItem {
   String get ownerInitials {
     final parts = owner.trim().split(RegExp(r'\s+'));
     final letters = parts.where((p) => p.isNotEmpty).map((p) => p[0]).join();
+    if (letters.isEmpty) return 'B';
     return letters.length >= 2
         ? letters.substring(0, 2).toUpperCase()
         : letters.toUpperCase();
   }
+
+  factory RentalItem.fromMap(
+    Map<String, dynamic> map, {
+    String? currentUserId,
+    String? fallbackEmoji,
+  }) {
+    final ownerProfile = map['profiles'] is Map<String, dynamic>
+        ? map['profiles'] as Map<String, dynamic>
+        : null;
+    final ownerId = map['owner_id']?.toString() ?? '';
+    final rawUrls = map['image_urls'];
+    final urls = rawUrls is List
+        ? rawUrls.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : <String>[];
+
+    return RentalItem(
+      id: map['id']?.toString() ?? '',
+      ownerId: ownerId,
+      title: (map['title'] ?? '').toString(),
+      category: (map['category'] ?? 'tools').toString(),
+      price: (map['price'] as num?)?.round() ?? 0,
+      priceUnit: (map['price_unit'] ?? 'day').toString(),
+      distance: (map['distance'] as num?)?.toDouble() ?? 0.8,
+      sector: (map['location'] ?? map['sector'] ?? 'Islamabad').toString(),
+      rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
+      owner: (ownerProfile?['full_name'] ??
+              ownerProfile?['name'] ??
+              map['owner_name'] ??
+              'BaantLo Member')
+          .toString(),
+      whatsapp: (ownerProfile?['phone'] ??
+              map['whatsapp'] ??
+              '+92 300 0000000')
+          .toString(),
+      responseTime:
+          (map['response_time'] ?? 'Usually replies in 15 mins').toString(),
+      condition: (map['condition'] ?? 'Good').toString(),
+      description: (map['description'] ?? '').toString(),
+      emoji: (map['emoji'] ?? fallbackEmoji ?? '📦').toString(),
+      imageUrls: urls,
+      isAvailable: map['is_available'] as bool? ?? true,
+      mapX: (map['map_x'] as num?)?.toDouble() ?? 50.0,
+      mapY: (map['map_y'] as num?)?.toDouble() ?? 50.0,
+      isMine: currentUserId != null && currentUserId == ownerId,
+    );
+  }
+}
+
+class BookingRecord {
+  final String id;
+  final String itemId;
+  final String itemTitle;
+  final String itemEmoji;
+  final String renterId;
+  final String renterName;
+  final String ownerId;
+  final String ownerName;
+  final DateTime startDate;
+  final DateTime endDate;
+  final int totalPrice;
+  final String status;
+  final DateTime? createdAt;
+
+  const BookingRecord({
+    required this.id,
+    required this.itemId,
+    required this.itemTitle,
+    required this.itemEmoji,
+    required this.renterId,
+    required this.renterName,
+    required this.ownerId,
+    required this.ownerName,
+    required this.startDate,
+    required this.endDate,
+    required this.totalPrice,
+    required this.status,
+    this.createdAt,
+  });
+
+  int get days => endDate.difference(startDate).inDays + 1;
+
+  factory BookingRecord.fromMap(Map<String, dynamic> map) {
+    final item = map['items'] is Map<String, dynamic>
+        ? map['items'] as Map<String, dynamic>
+        : null;
+    final renter = map['renter'] is Map<String, dynamic>
+        ? map['renter'] as Map<String, dynamic>
+        : null;
+    final owner = map['owner'] is Map<String, dynamic>
+        ? map['owner'] as Map<String, dynamic>
+        : null;
+
+    return BookingRecord(
+      id: map['id']?.toString() ?? '',
+      itemId: map['item_id']?.toString() ?? '',
+      itemTitle: (item?['title'] ?? map['item_title'] ?? 'Rental Item').toString(),
+      itemEmoji: (item?['emoji'] ?? '📦').toString(),
+      renterId: map['renter_id']?.toString() ?? '',
+      renterName: (renter?['full_name'] ?? renter?['name'] ?? 'Renter').toString(),
+      ownerId: map['owner_id']?.toString() ?? '',
+      ownerName: (owner?['full_name'] ?? owner?['name'] ?? 'Owner').toString(),
+      startDate: DateTime.tryParse(map['start_date']?.toString() ?? '') ??
+          DateTime.now(),
+      endDate: DateTime.tryParse(map['end_date']?.toString() ?? '') ??
+          DateTime.now(),
+      totalPrice: (map['total_price'] as num?)?.round() ?? 0,
+      status: (map['status'] ?? 'pending').toString(),
+      createdAt: DateTime.tryParse(map['created_at']?.toString() ?? ''),
+    );
+  }
 }
 
 class ChatMessage {
+  final String id;
+  final String senderId;
   final bool isMe;
   final String text;
   final String time;
+  final bool isRead;
 
   const ChatMessage({
+    this.id = '',
+    this.senderId = '',
     required this.isMe,
     required this.text,
     required this.time,
+    this.isRead = false,
   });
+
+  factory ChatMessage.fromMap(
+    Map<String, dynamic> map, {
+    required String currentUserId,
+  }) {
+    final senderId = map['sender_id']?.toString() ?? '';
+    final createdAt = DateTime.tryParse(map['created_at']?.toString() ?? '');
+    return ChatMessage(
+      id: map['id']?.toString() ?? '',
+      senderId: senderId,
+      isMe: senderId == currentUserId,
+      text: (map['content'] ?? map['body'] ?? '').toString(),
+      time: createdAt != null ? formatTimeShort(createdAt.toLocal()) : 'Now',
+      isRead: map['is_read'] as bool? ?? false,
+    );
+  }
 }
 
 class ChatThread {
   final String id;
   final String itemId;
   final String itemTitle;
+  final String renterId;
+  final String ownerId;
   final String contactName;
   final String whatsapp;
   int unread;
   String time;
+  String lastMessage;
   final List<ChatMessage> messages;
 
   ChatThread({
     required this.id,
     required this.itemId,
     required this.itemTitle,
+    this.renterId = '',
+    this.ownerId = '',
     required this.contactName,
     required this.whatsapp,
     required this.unread,
     required this.time,
+    this.lastMessage = '',
     required this.messages,
   });
 
   String get contactInitials {
     final parts = contactName.trim().split(RegExp(r'\s+'));
     final letters = parts.where((p) => p.isNotEmpty).map((p) => p[0]).join();
+    if (letters.isEmpty) return 'B';
     return letters.length >= 2
         ? letters.substring(0, 2).toUpperCase()
         : letters.toUpperCase();
@@ -131,4 +321,19 @@ String formatPKR(int amount) {
     buffer.write(str[i]);
   }
   return 'Rs ${buffer.toString()}';
+}
+
+String formatTimeShort(DateTime dt) {
+  final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+  final min = dt.minute.toString().padLeft(2, '0');
+  final period = dt.hour >= 12 ? 'PM' : 'AM';
+  return '$hour12:$min $period';
+}
+
+String formatDateShort(DateTime dt) {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${dt.day} ${months[dt.month - 1]}';
 }

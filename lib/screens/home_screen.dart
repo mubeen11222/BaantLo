@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/item_card.dart';
+import '../widgets/location_picker.dart';
 
 class HomeScreen extends StatefulWidget {
   final BaantLoState appState;
@@ -80,7 +81,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   InkWell(
-                    onTap: () => state.navigateTab(AppTab.map),
+                    onTap: () async {
+                      final picked = await showLocationPickerSheet(
+                        context,
+                        currentLocation: state.selectedLocationFilter,
+                        includeAllOption: true,
+                      );
+                      if (picked != null) {
+                        state.setLocationFilter(picked);
+                      }
+                    },
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -104,12 +114,20 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Text(
-                            'F-9, Islamabad',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 130),
+                            child: Text(
+                              state.selectedLocationFilter ==
+                                      TwinCitiesLocations.allFilterLabel
+                                  ? 'Islamabad & RWP'
+                                  : state.selectedLocationFilter,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
                             ),
                           ),
                         ],
@@ -409,7 +427,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (filteredItems.isEmpty)
+              if (state.isLoadingItems && filteredItems.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  ),
+                )
+              else if (state.itemsError != null && filteredItems.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        state.itemsError!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.primaryOpacity(0.75),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedButton(
+                        onPressed: state.loadItems,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              else if (filteredItems.isEmpty)
                 const EmptyItemsCard()
               else
                 ...filteredItems.map(

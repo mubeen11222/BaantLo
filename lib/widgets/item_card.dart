@@ -41,12 +41,29 @@ class RentalItemCard extends StatelessWidget {
                 ),
                 child: Stack(
                   children: [
-                    Center(
-                      child: Text(
-                        item.emoji,
-                        style: const TextStyle(fontSize: 32),
+                    if (item.imageUrls.isNotEmpty)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
+                        child: Image.network(
+                          item.imageUrls.first,
+                          width: 80,
+                          height: 80,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Center(
+                            child: Text(
+                              item.emoji,
+                              style: const TextStyle(fontSize: 32),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Center(
+                        child: Text(
+                          item.emoji,
+                          style: const TextStyle(fontSize: 32),
+                        ),
                       ),
-                    ),
                     if (item.isMine)
                       Positioned(
                         top: 4,

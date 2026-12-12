@@ -45,14 +45,33 @@ class ChatListScreen extends StatelessWidget {
         ),
         // Chat Conversations
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-            itemCount: chats.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final chat = chats[index];
-              final lastMsg =
-                  chat.messages.isNotEmpty ? chat.messages.last.text : '';
+          child: appState.isLoadingChats && chats.isEmpty
+              ? const Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                )
+              : chats.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'No conversations yet. Tap "Chat in App" on any listing to start messaging!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primaryOpacity(0.65),
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+                      itemCount: chats.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final chat = chats[index];
+                        final lastMsg = chat.messages.isNotEmpty
+                            ? chat.messages.last.text
+                            : chat.lastMessage;
 
               return Material(
                 color: AppColors.surface,

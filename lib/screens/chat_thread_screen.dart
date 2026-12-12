@@ -6,11 +6,13 @@ import '../widgets/whatsapp_sheet.dart';
 class ChatThreadScreen extends StatefulWidget {
   final BaantLoState appState;
   final ValueChanged<WhatsAppSheetData> onOpenWhatsApp;
+  final ValueChanged<String> onShowToast;
 
   const ChatThreadScreen({
     super.key,
     required this.appState,
     required this.onOpenWhatsApp,
+    required this.onShowToast,
   });
 
   @override
@@ -52,17 +54,31 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     });
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
-    widget.appState.sendChatMessage(text);
     _messageController.clear();
-    _scrollToBottom();
+    try {
+      await widget.appState.sendChatMessage(text);
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) {
+        widget.onShowToast(e.toString());
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final chat = widget.appState.activeChat;
+    final chat = widget.appState.activeChatOrNull;
+    if (chat == null) {
+      return Center(
+        child: ElevatedButton(
+          onPressed: widget.appState.goBack,
+          child: const Text('Back to Messages'),
+        ),
+      );
+    }
 
     return Container(
       color: AppColors.background,

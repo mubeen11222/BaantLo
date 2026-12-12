@@ -1,18 +1,141 @@
 import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../models/rental_models.dart';
+import '../services/storage_service.dart';
+import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 
 class ProfileScreen extends StatelessWidget {
   final BaantLoState appState;
+  final ValueChanged<String> onShowToast;
 
-  const ProfileScreen({super.key, required this.appState});
+  const ProfileScreen({
+    super.key,
+    required this.appState,
+    required this.onShowToast,
+  });
+
+  Future<void> _showEditProfileDialog(
+    BuildContext context,
+    UserProfile? profile,
+  ) async {
+    final nameCtrl = TextEditingController(text: profile?.fullName ?? '');
+    final phoneCtrl = TextEditingController(text: profile?.phone ?? '');
+    final sectorCtrl =
+        TextEditingController(text: profile?.sector ?? 'F-9, Islamabad');
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text(
+            'Edit Profile',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Full Name'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone / WhatsApp',
+                  hintText: '+92 300 1234567',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: sectorCtrl,
+                decoration: const InputDecoration(labelText: 'Location / Sector'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.trim().isEmpty) return;
+                      setDialogState(() => saving = true);
+                      try {
+                        await appState.updateProfile(
+                          fullName: nameCtrl.text,
+                          phone: phoneCtrl.text,
+                          sector: sectorCtrl.text,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        onShowToast('Profile updated!');
+                      } catch (e) {
+                        setDialogState(() => saving = false);
+                        onShowToast(SupabaseService.formatError(e));
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndUploadAvatar(UserProfile? profile) async {
+    try {
+      final file = await StorageService().pickSingleImage();
+      if (file == null) return;
+      await appState.updateProfile(
+        fullName: profile?.fullName ?? 'BaantLo User',
+        phone: profile?.phone ?? '',
+        sector: profile?.sector,
+        avatarFile: file,
+      );
+      onShowToast('Profile photo updated!');
+    } catch (e) {
+      onShowToast(SupabaseService.formatError(e));
+    }
+  }
+
+  Future<void> _updateBookingStatus(String bookingId, String status) async {
+    try {
+      await appState.updateBookingStatus(bookingId: bookingId, status: status);
+      onShowToast('Booking marked as $status.');
+    } catch (e) {
+      onShowToast(SupabaseService.formatError(e));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final profile = appState.currentProfile;
     final myListings = appState.myListings;
-    final myRentals = appState.myRentals;
-    final isListings = appState.profileTab == ProfileTab.listings;
+    final myBookings = appState.myBookings;
+    final incomingRequests = appState.incomingRequests;
+    final tab = appState.profileTab;
+
+    final pendingRequestsCount =
+        incomingRequests.where((b) => b.status == 'pending').length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 36),
@@ -39,45 +162,97 @@ class ProfileScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'AR',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
+                    GestureDetector(
+                      onTap: () => _pickAndUploadAvatar(profile),
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          borderRadius: BorderRadius.circular(16),
                         ),
+                        clipBehavior: Clip.antiAlias,
+                        alignment: Alignment.center,
+                        child: profile?.avatarUrl != null &&
+                                profile!.avatarUrl!.isNotEmpty
+                            ? Image.network(
+                                profile.avatarUrl!,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Text(
+                                  profile.initials,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                profile?.initials ?? 'B',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Ali Raza',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            height: 1.15,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile?.fullName ?? 'BaantLo Member',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              height: 1.15,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '📍 F-9, Islamabad • ★ 4.9',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.75),
+                          const SizedBox(height: 2),
+                          Text(
+                            '📍 ${profile?.sector ?? 'Islamabad'} • ★ ${(profile?.rating ?? 5.0).toStringAsFixed(1)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.75),
+                            ),
                           ),
-                        ),
-                      ],
+                          if (profile != null && profile.phone.isNotEmpty)
+                            Text(
+                              profile.phone,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white.withValues(alpha: 0.65),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit Profile',
+                      onPressed: () => _showEditProfileDialog(context, profile),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: AppColors.accent,
+                        size: 20,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Log Out',
+                      onPressed: appState.signOut,
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                     ),
                   ],
                 ),
@@ -90,13 +265,13 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     _StatBox(
-                      value: '${myRentals.length}',
-                      label: 'Active Rentals',
+                      value: '${myBookings.length}',
+                      label: 'My Bookings',
                     ),
                     const SizedBox(width: 8),
-                    const _StatBox(
-                      value: 'Rs 14.5k',
-                      label: 'Earnings',
+                    _StatBox(
+                      value: '$pendingRequestsCount',
+                      label: 'Pending Req.',
                     ),
                   ],
                 ),
@@ -120,7 +295,7 @@ class ProfileScreen extends StatelessWidget {
                       Expanded(
                         child: _SegmentBtn(
                           label: 'My Listings',
-                          selected: isListings,
+                          selected: tab == ProfileTab.listings,
                           onTap: () =>
                               appState.setProfileTab(ProfileTab.listings),
                         ),
@@ -129,9 +304,18 @@ class ProfileScreen extends StatelessWidget {
                       Expanded(
                         child: _SegmentBtn(
                           label: 'My Rentals',
-                          selected: !isListings,
+                          selected: tab == ProfileTab.rentals,
                           onTap: () =>
                               appState.setProfileTab(ProfileTab.rentals),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _SegmentBtn(
+                          label: 'Requests',
+                          selected: tab == ProfileTab.requests,
+                          onTap: () =>
+                              appState.setProfileTab(ProfileTab.requests),
                         ),
                       ),
                     ],
@@ -139,18 +323,9 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
 
-                if (isListings) ...[
+                if (tab == ProfileTab.listings) ...[
                   if (myListings.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        "You haven't listed any items yet.",
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.primaryOpacity(0.60),
-                        ),
-                      ),
-                    )
+                    _EmptyTabMessage("You haven't listed any items yet.")
                   else
                     ...myListings.map(
                       (item) => Padding(
@@ -181,11 +356,19 @@ class ProfileScreen extends StatelessWidget {
                                       border:
                                           Border.all(color: AppColors.border),
                                     ),
+                                    clipBehavior: Clip.antiAlias,
                                     alignment: Alignment.center,
-                                    child: Text(
-                                      item.emoji,
-                                      style: const TextStyle(fontSize: 26),
-                                    ),
+                                    child: item.imageUrls.isNotEmpty
+                                        ? Image.network(
+                                            item.imageUrls.first,
+                                            width: 56,
+                                            height: 56,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : Text(
+                                            item.emoji,
+                                            style: const TextStyle(fontSize: 26),
+                                          ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -213,7 +396,7 @@ class ProfileScreen extends StatelessWidget {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${formatPKR(item.price)}/day',
+                                          '${formatPKR(item.price)}/${item.priceUnit}',
                                           style: const TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
@@ -229,15 +412,19 @@ class ProfileScreen extends StatelessWidget {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.secondaryOpacity(0.15),
+                                      color: item.isAvailable
+                                          ? AppColors.secondaryOpacity(0.15)
+                                          : AppColors.border,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
-                                    child: const Text(
-                                      'Active',
+                                    child: Text(
+                                      item.isAvailable ? 'Active' : 'Paused',
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.secondary,
+                                        color: item.isAvailable
+                                            ? AppColors.secondary
+                                            : AppColors.primaryOpacity(0.6),
                                       ),
                                     ),
                                   ),
@@ -248,100 +435,87 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                ] else ...[
-                  if (myRentals.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        'No active rentals yet.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.primaryOpacity(0.60),
-                        ),
-                      ),
-                    )
+                ] else if (tab == ProfileTab.rentals) ...[
+                  if (myBookings.isEmpty)
+                    _EmptyTabMessage('No rental bookings yet.')
                   else
-                    ...myRentals.map(
-                      (r) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  color: AppColors.background,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  r.emoji,
-                                  style: const TextStyle(fontSize: 26),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      r.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.primary,
-                                      ),
+                    ...myBookings.map(
+                      (b) => _BookingCard(
+                        booking: b,
+                        subtitle:
+                            'Owner: ${b.ownerName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
+                        actions: (b.status == 'pending' ||
+                                b.status == 'accepted')
+                            ? [
+                                TextButton(
+                                  onPressed: () =>
+                                      _updateBookingStatus(b.id, 'cancelled'),
+                                  child: const Text(
+                                    'Cancel',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFB3261E),
                                     ),
-                                    Text(
-                                      'Owner: ${r.owner} • ${r.days} ${r.days == 1 ? 'day' : 'days'}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primaryOpacity(0.60),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      formatPKR(r.total),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.accentOpacity(0.35),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  r.status,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
+                              ]
+                            : const [],
+                      ),
+                    ),
+                ] else ...[
+                  if (incomingRequests.isEmpty)
+                    _EmptyTabMessage('No incoming booking requests yet.')
+                  else
+                    ...incomingRequests.map(
+                      (b) => _BookingCard(
+                        booking: b,
+                        subtitle:
+                            'Renter: ${b.renterName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
+                        actions: b.status == 'pending'
+                            ? [
+                                TextButton(
+                                  onPressed: () =>
+                                      _updateBookingStatus(b.id, 'rejected'),
+                                  child: const Text(
+                                    'Reject',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFB3261E),
+                                    ),
+                                  ),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () =>
+                                      _updateBookingStatus(b.id, 'accepted'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.secondary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    minimumSize: Size.zero,
+                                  ),
+                                  child: const Text(
+                                    'Accept',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                              ]
+                            : b.status == 'accepted'
+                                ? [
+                                    TextButton(
+                                      onPressed: () => _updateBookingStatus(
+                                        b.id,
+                                        'completed',
+                                      ),
+                                      child: const Text(
+                                        'Mark Completed',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                  ]
+                                : const [],
                       ),
                     ),
                 ],
@@ -349,6 +523,133 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _EmptyTabMessage extends StatelessWidget {
+  final String text;
+  const _EmptyTabMessage(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: AppColors.primaryOpacity(0.60),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookingCard extends StatelessWidget {
+  final BookingRecord booking;
+  final String subtitle;
+  final List<Widget> actions;
+
+  const _BookingCard({
+    required this.booking,
+    required this.subtitle,
+    required this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    booking.itemEmoji,
+                    style: const TextStyle(fontSize: 24),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        booking.itemTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.primaryOpacity(0.60),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${formatPKR(booking.totalPrice)} (${booking.days}d)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentOpacity(0.35),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    booking.status.toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: actions,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -431,7 +732,7 @@ class _SegmentBtn extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: FontWeight.w800,
             color: selected
                 ? AppColors.primary

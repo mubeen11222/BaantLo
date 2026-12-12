@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/whatsapp_sheet.dart';
 import 'add_listing_screen.dart';
+import 'auth_screen.dart';
 import 'category_screen.dart';
 import 'chat_list_screen.dart';
 import 'chat_thread_screen.dart';
@@ -60,6 +61,23 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
+  void _requireAuth() {
+    _showToast('Please sign in to continue.');
+    setState(() {
+      _appState.isGuestMode = false;
+    });
+  }
+
+  void _handleSelectTab(AppTab tab) {
+    final requiresAuth =
+        tab == AppTab.add || tab == AppTab.chat || tab == AppTab.profile;
+    if (requiresAuth && !_appState.isAuthenticated) {
+      _requireAuth();
+      return;
+    }
+    _appState.navigateTab(tab);
+  }
+
   Widget _buildActiveScreen() {
     switch (_appState.screen) {
       case AppScreen.home:
@@ -70,6 +88,8 @@ class _MainShellState extends State<MainShell> {
         return ItemDetailScreen(
           appState: _appState,
           onOpenWhatsApp: _openWhatsAppSheet,
+          onShowToast: _showToast,
+          onRequireAuth: _requireAuth,
         );
       case AppScreen.map:
         return MapScreen(
@@ -77,19 +97,43 @@ class _MainShellState extends State<MainShell> {
           onOpenWhatsApp: _openWhatsAppSheet,
         );
       case AppScreen.add:
+        if (!_appState.isAuthenticated) {
+          return AuthScreen(
+            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          );
+        }
         return AddListingScreen(
           appState: _appState,
           onShowToast: _showToast,
         );
       case AppScreen.chat:
+        if (!_appState.isAuthenticated) {
+          return AuthScreen(
+            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          );
+        }
         return ChatListScreen(appState: _appState);
       case AppScreen.chatThread:
+        if (!_appState.isAuthenticated) {
+          return AuthScreen(
+            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          );
+        }
         return ChatThreadScreen(
           appState: _appState,
           onOpenWhatsApp: _openWhatsAppSheet,
+          onShowToast: _showToast,
         );
       case AppScreen.profile:
-        return ProfileScreen(appState: _appState);
+        if (!_appState.isAuthenticated) {
+          return AuthScreen(
+            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          );
+        }
+        return ProfileScreen(
+          appState: _appState,
+          onShowToast: _showToast,
+        );
     }
   }
 
@@ -107,17 +151,24 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  Widget _buildAppBody({required bool isDesktopFrame}) {
+  Widget _buildAppBody() {
+    if (!_appState.isAuthenticated && !_appState.isGuestMode) {
+      return SafeArea(
+        child: AuthScreen(
+          onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          onGuestBrowse: _appState.enterGuestMode,
+        ),
+      );
+    }
+
     return Container(
       color: AppColors.background,
       child: Stack(
         children: [
           Column(
             children: [
-              if (isDesktopFrame) const _SimulatedStatusBar(),
               Expanded(
                 child: SafeArea(
-                  top: !isDesktopFrame,
                   bottom: false,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
@@ -131,19 +182,19 @@ class _MainShellState extends State<MainShell> {
               BaantLoBottomNav(
                 activeTab: _appState.activeTab,
                 unreadChats: _appState.totalUnreadChats,
-                onSelectTab: _appState.navigateTab,
+                onSelectTab: _handleSelectTab,
               ),
             ],
           ),
 
           // Raised Center '+' FAB positioned over the bottom nav bar
           Positioned(
-            bottom: 26 + (isDesktopFrame ? 0 : MediaQuery.of(context).padding.bottom),
+            bottom: 26 + MediaQuery.of(context).padding.bottom,
             left: 0,
             right: 0,
             child: Center(
               child: CenterRentOutFab(
-                onTap: () => _appState.navigateTab(AppTab.add),
+                onTap: () => _handleSelectTab(AppTab.add),
               ),
             ),
           ),
@@ -161,7 +212,7 @@ class _MainShellState extends State<MainShell> {
           // Top Toast Pill
           if (_toastMessage != null)
             Positioned(
-              top: isDesktopFrame ? 44 : 16,
+              top: 16,
               left: 16,
               right: 16,
               child: SafeArea(
@@ -230,7 +281,7 @@ class _MainShellState extends State<MainShell> {
           final isDesktop = constraints.maxWidth > 520;
           if (!isDesktop) {
             return Scaffold(
-              body: _buildAppBody(isDesktopFrame: false),
+              body: _buildAppBody(),
             );
           }
 
@@ -259,73 +310,11 @@ class _MainShellState extends State<MainShell> {
                   ],
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: _buildAppBody(isDesktopFrame: true),
+                child: _buildAppBody(),
               ),
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _SimulatedStatusBar extends StatelessWidget {
-  const _SimulatedStatusBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Text(
-            '12:23',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primary,
-            ),
-          ),
-          Container(
-            width: 80,
-            height: 16,
-            decoration: BoxDecoration(
-              color: AppColors.frameBezel,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          Row(
-            children: [
-              const Icon(
-                Icons.wifi_rounded,
-                size: 14,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 5),
-              Container(
-                width: 20,
-                height: 10,
-                padding: const EdgeInsets.all(1.5),
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.primary),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    width: 13,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(1),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
