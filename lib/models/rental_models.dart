@@ -72,6 +72,8 @@ class RentalItem {
   final bool isAvailable;
   final double mapX;
   final double mapY;
+  final double? latitude;
+  final double? longitude;
   final bool isMine;
 
   const RentalItem({
@@ -94,6 +96,8 @@ class RentalItem {
     this.isAvailable = true,
     required this.mapX,
     required this.mapY,
+    this.latitude,
+    this.longitude,
     required this.isMine,
   });
 
@@ -148,6 +152,12 @@ class RentalItem {
       isAvailable: map['is_available'] as bool? ?? true,
       mapX: (map['map_x'] as num?)?.toDouble() ?? 50.0,
       mapY: (map['map_y'] as num?)?.toDouble() ?? 50.0,
+      latitude: (map['latitude'] ?? map['lat']) is num
+          ? ((map['latitude'] ?? map['lat']) as num).toDouble()
+          : double.tryParse((map['latitude'] ?? map['lat'])?.toString() ?? ''),
+      longitude: (map['longitude'] ?? map['lng']) is num
+          ? ((map['longitude'] ?? map['lng']) as num).toDouble()
+          : double.tryParse((map['longitude'] ?? map['lng'])?.toString() ?? ''),
       isMine: currentUserId != null && currentUserId == ownerId,
     );
   }

@@ -18,14 +18,30 @@ class SupabaseService {
     }
     if (error is PostgrestException) {
       if (error.code == '42501') {
-        return 'Permission denied. Please sign in or check database policies.';
+        return 'Permission denied (42501): ${error.message}. Run supabase/migrations/005_fix_permissions_and_seed.sql in Supabase SQL Editor.';
       }
       if (error.code == '23505') {
         return 'This record already exists.';
       }
+      if (error.code == '23503') {
+        return 'Account profile is missing in database. Please log out, log back in, and try again.';
+      }
+      if (error.code == 'PGRST204' || error.code == '42703') {
+        return 'Database schema is missing a column. Please run the latest SQL migration in Supabase SQL Editor. (${error.message})';
+      }
       return error.message;
     }
     if (error is StorageException) {
+      final msg = error.message.toLowerCase();
+      if (msg.contains('row-level security') || error.statusCode == '403') {
+        return 'Storage upload blocked by RLS policy. Run migration 002_storage_listing_images.sql in Supabase SQL Editor.';
+      }
+      if (msg.contains('bucket not found') || error.statusCode == '404') {
+        return 'Storage bucket "listing-images" not found. Run migration 002_storage_listing_images.sql in Supabase SQL Editor.';
+      }
+      if (error.statusCode == '413' || msg.contains('too large')) {
+        return 'Image file is too large. Please select a smaller image.';
+      }
       return error.message;
     }
     return error.toString().replaceFirst('Exception: ', '');

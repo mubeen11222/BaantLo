@@ -10,7 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_dotenv: ^6.0.2
+  flutter_map: ^8.4.0
   image_picker: ^1.1.2
+  latlong2: ^0.10.1
   supabase_flutter: ^2.18.5
 
 dev_dependencies:

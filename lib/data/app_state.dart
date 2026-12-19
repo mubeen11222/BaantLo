@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +10,7 @@ import '../services/listing_service.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/location_picker.dart';
+import 'location_coordinates.dart';
 
 enum AppScreen {
   home,
@@ -416,12 +416,22 @@ class BaantLoState extends ChangeNotifier {
     required List<XFile> newImages,
     List<String> existingImageUrls = const [],
     bool isAvailable = true,
+    double? latitude,
+    double? longitude,
   }) async {
     final uploadedUrls = newImages.isNotEmpty
         ? await _storageService.uploadListingImages(newImages)
         : <String>[];
     final allUrls = [...existingImageUrls, ...uploadedUrls];
     final catMeta = getCategoryMeta(category);
+    final resolvedSector = sector.trim().isEmpty ? 'F-9, Islamabad' : sector.trim();
+    final point = LocationCoordinates.resolveForItem(
+      latitude: latitude,
+      longitude: longitude,
+      sector: resolvedSector,
+      applySpread: false,
+    );
+    final legacy = LocationCoordinates.toLegacyPercent(point);
 
     if (existingItemId != null) {
       await _listingService.updateListing(
@@ -430,27 +440,32 @@ class BaantLoState extends ChangeNotifier {
         description: description,
         category: category,
         price: price,
-        location: sector,
+        location: resolvedSector,
         isAvailable: isAvailable,
         condition: condition,
         imageUrls: allUrls,
+        mapX: legacy.mapX,
+        mapY: legacy.mapY,
+        latitude: point.latitude,
+        longitude: point.longitude,
       );
       editingItem = null;
     } else {
-      final rng = Random();
       await _listingService.createListing(
         title: title,
         description: description.isEmpty
-            ? 'Available for local pickup in Islamabad.'
+            ? 'Available for local pickup in $resolvedSector.'
             : description,
         category: category,
         price: price,
-        location: sector.isEmpty ? 'F-9, Islamabad' : sector,
+        location: resolvedSector,
         imageUrls: allUrls,
         condition: condition,
         emoji: catMeta.emoji,
-        mapX: 25 + rng.nextInt(50).toDouble(),
-        mapY: 25 + rng.nextInt(50).toDouble(),
+        mapX: legacy.mapX,
+        mapY: legacy.mapY,
+        latitude: point.latitude,
+        longitude: point.longitude,
       );
     }
 

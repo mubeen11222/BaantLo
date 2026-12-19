@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:baantlo/data/location_coordinates.dart';
 import 'package:baantlo/models/rental_models.dart';
 
 void main() {
@@ -60,6 +62,45 @@ void main() {
 
       expect(profile.initials, 'AR');
       expect(profile.sector, 'F-9, Islamabad');
+    });
+
+    test('RentalItem.fromMap parses optional latitude and longitude', () {
+      final item = RentalItem.fromMap({
+        'id': 'item-2',
+        'owner_id': 'user-1',
+        'title': 'DSLR Camera',
+        'category': 'devices',
+        'price': 2500,
+        'location': 'F-10, Islamabad',
+        'latitude': 33.6938,
+        'longitude': 73.0124,
+      });
+
+      expect(item.latitude, closeTo(33.6938, 0.0001));
+      expect(item.longitude, closeTo(73.0124, 0.0001));
+    });
+
+    test('LocationCoordinates resolves sectors and nearest area accurately', () {
+      final f10 = LocationCoordinates.lookupSector('F-10 Markaz, Islamabad');
+      expect(f10, isNotNull);
+      expect(f10!.latitude, closeTo(33.6938, 0.001));
+
+      final nearest = LocationCoordinates.nearestAreaName(
+        const LatLng(33.7001, 73.0251),
+      );
+      expect(nearest, 'F-9, Islamabad');
+
+      final explicit = LocationCoordinates.resolveForItem(
+        latitude: 33.65,
+        longitude: 73.05,
+        sector: 'F-9, Islamabad',
+      );
+      expect(explicit.latitude, closeTo(33.65, 0.0001));
+      expect(explicit.longitude, closeTo(73.05, 0.0001));
+
+      final pct = LocationCoordinates.toLegacyPercent(f10);
+      expect(pct.mapX, inInclusiveRange(8.0, 92.0));
+      expect(pct.mapY, inInclusiveRange(8.0, 92.0));
     });
   });
 }

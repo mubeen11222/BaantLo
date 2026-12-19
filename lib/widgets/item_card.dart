@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/rental_models.dart';
 import '../theme/app_theme.dart';
+import 'listing_image.dart';
 
 class RentalItemCard extends StatelessWidget {
   final RentalItem item;
@@ -44,17 +45,12 @@ class RentalItemCard extends StatelessWidget {
                     if (item.imageUrls.isNotEmpty)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(11),
-                        child: Image.network(
-                          item.imageUrls.first,
+                        child: ListingImage(
+                          source: item.imageUrls.first,
+                          fallbackEmoji: item.emoji,
+                          emojiSize: 32,
                           width: 80,
                           height: 80,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Center(
-                            child: Text(
-                              item.emoji,
-                              style: const TextStyle(fontSize: 32),
-                            ),
-                          ),
                         ),
                       )
                     else

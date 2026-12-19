@@ -4,6 +4,7 @@ import '../models/rental_models.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_image.dart';
 
 class ProfileScreen extends StatelessWidget {
   final BaantLoState appState;
@@ -358,17 +359,15 @@ class ProfileScreen extends StatelessWidget {
                                     ),
                                     clipBehavior: Clip.antiAlias,
                                     alignment: Alignment.center,
-                                    child: item.imageUrls.isNotEmpty
-                                        ? Image.network(
-                                            item.imageUrls.first,
-                                            width: 56,
-                                            height: 56,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : Text(
-                                            item.emoji,
-                                            style: const TextStyle(fontSize: 26),
-                                          ),
+                                    child: ListingImage(
+                                      source: item.imageUrls.isNotEmpty
+                                          ? item.imageUrls.first
+                                          : null,
+                                      fallbackEmoji: item.emoji,
+                                      emojiSize: 26,
+                                      width: 56,
+                                      height: 56,
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(

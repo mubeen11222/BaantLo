@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import '../data/app_state.dart';
+import '../data/location_coordinates.dart';
 import '../models/rental_models.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_image.dart';
 import '../widgets/whatsapp_sheet.dart';
 
 class ItemDetailScreen extends StatefulWidget {
@@ -178,16 +181,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                       if (item.imageUrls.isNotEmpty)
                         PageView.builder(
                           itemCount: item.imageUrls.length,
-                          itemBuilder: (_, idx) => Image.network(
-                            item.imageUrls[idx],
-                            fit: BoxFit.cover,
+                          itemBuilder: (_, idx) => ListingImage(
+                            source: item.imageUrls[idx],
+                            fallbackEmoji: item.emoji,
+                            emojiSize: 52,
                             width: double.infinity,
-                            errorBuilder: (_, _, _) => Center(
-                              child: Text(
-                                item.emoji,
-                                style: const TextStyle(fontSize: 52),
-                              ),
-                            ),
                           ),
                         )
                       else
@@ -504,6 +502,103 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                 fontSize: 12,
                                 height: 1.5,
                                 color: AppColors.primaryOpacity(0.75),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Pickup Location Mini-Map
+                      _SectionCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'PICKUP LOCATION',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                    letterSpacing: 0.7,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () {
+                                    widget.appState.selectMapPin(item.id);
+                                    widget.appState.navigateTab(AppTab.map);
+                                  },
+                                  child: const Text(
+                                    'Open Map →',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.secondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                height: 132,
+                                width: double.infinity,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    widget.appState.selectMapPin(item.id);
+                                    widget.appState.navigateTab(AppTab.map);
+                                  },
+                                  child: IgnorePointer(
+                                    child: FlutterMap(
+                                      options: MapOptions(
+                                        initialCenter:
+                                            LocationCoordinates.resolveForItem(
+                                          latitude: item.latitude,
+                                          longitude: item.longitude,
+                                          sector: item.sector,
+                                          seed: item.id,
+                                        ),
+                                        initialZoom: 13.8,
+                                      ),
+                                      children: [
+                                        TileLayer(
+                                          urlTemplate:
+                                              LocationCoordinates.osmTileUrl,
+                                          userAgentPackageName:
+                                              LocationCoordinates
+                                                  .userAgentPackageName,
+                                        ),
+                                        MarkerLayer(
+                                          markers: [
+                                            Marker(
+                                              point: LocationCoordinates
+                                                  .resolveForItem(
+                                                latitude: item.latitude,
+                                                longitude: item.longitude,
+                                                sector: item.sector,
+                                                seed: item.id,
+                                              ),
+                                              width: 40,
+                                              height: 40,
+                                              alignment: Alignment.topCenter,
+                                              child: const Icon(
+                                                Icons.location_on_rounded,
+                                                size: 38,
+                                                color: AppColors.primary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ],

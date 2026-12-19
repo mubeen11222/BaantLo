@@ -1,12 +1,17 @@
 import 'dart:typed_data';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import '../data/app_state.dart';
+import '../data/location_coordinates.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_image.dart';
 import '../widgets/location_picker.dart';
+import '../widgets/map_pin_picker.dart';
 
 class AddListingScreen extends StatefulWidget {
   final BaantLoState appState;
@@ -37,10 +42,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
     'Fair',
   ];
 
+  String? _syncedEditingId;
   String _selectedCategory = BaantLoState.categories.first.id;
   String _selectedCondition = 'Like New';
   bool _isAvailable = true;
   bool _isSubmitting = false;
+  String? _submitError;
+  LatLng _selectedPoint = LocationCoordinates.defaultCenter;
   List<XFile> _pickedImages = [];
   List<Uint8List> _pickedBytes = [];
   List<String> _existingImageUrls = [];
@@ -54,28 +62,44 @@ class _AddListingScreenState extends State<AddListingScreen> {
   @override
   void didUpdateWidget(covariant AddListingScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.appState.editingItem?.id != widget.appState.editingItem?.id) {
+    if (_syncedEditingId != widget.appState.editingItem?.id) {
       _syncFromEditingItem();
     }
   }
 
   void _syncFromEditingItem() {
     final edit = widget.appState.editingItem;
+    _syncedEditingId = edit?.id;
+    _submitError = null;
     if (edit != null) {
       _titleController.text = edit.title;
       _priceController.text = '${edit.price}';
       _sectorController.text = edit.sector;
       _descController.text = edit.description;
-      _selectedCategory = edit.category;
+      final validCatIds = BaantLoState.categories.map((c) => c.id).toSet();
+      _selectedCategory = validCatIds.contains(edit.category)
+          ? edit.category
+          : BaantLoState.categories.first.id;
       _selectedCondition =
           _conditions.contains(edit.condition) ? edit.condition : 'Good';
       _isAvailable = edit.isAvailable;
       _existingImageUrls = List<String>.from(edit.imageUrls);
+      _selectedPoint = LocationCoordinates.resolveForItem(
+        latitude: edit.latitude,
+        longitude: edit.longitude,
+        sector: edit.sector,
+        applySpread: false,
+      );
       _pickedImages = [];
       _pickedBytes = [];
     } else {
-      _sectorController.text =
+      final defaultSector =
           widget.appState.currentProfile?.sector ?? 'F-9, Islamabad';
+      _sectorController.text = defaultSector;
+      _selectedPoint = LocationCoordinates.resolveForItem(
+        sector: defaultSector,
+        applySpread: false,
+      );
     }
   }
 
@@ -88,9 +112,75 @@ class _AddListingScreenState extends State<AddListingScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImages() async {
+  int get _remainingPhotoSlots =>
+      (4 - _existingImageUrls.length - _pickedImages.length).clamp(0, 4);
+
+  Future<void> _showPhotoSourcePicker() async {
+    if (_remainingPhotoSlots <= 0) {
+      widget.onShowToast('Maximum 4 photos allowed. Remove one to add another.');
+      return;
+    }
+
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined, color: AppColors.primary),
+                title: const Text(
+                  'Choose from Gallery',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Add up to $_remainingPhotoSlots more ${_remainingPhotoSlots == 1 ? 'photo' : 'photos'}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                onTap: () => Navigator.pop(ctx, 'gallery'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined, color: AppColors.primary),
+                title: const Text(
+                  'Take a Photo',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                onTap: () => Navigator.pop(ctx, 'camera'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (choice == 'gallery') {
+      await _pickFromGallery();
+    } else if (choice == 'camera') {
+      await _pickFromCamera();
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
     try {
-      final files = await _storageService.pickListingImages(maxImages: 4);
+      final remaining = _remainingPhotoSlots;
+      if (remaining <= 0) return;
+      final files = await _storageService.pickListingImages(maxImages: remaining);
       if (files.isEmpty) return;
       final bytesList = <Uint8List>[];
       for (final f in files) {
@@ -98,27 +188,68 @@ class _AddListingScreenState extends State<AddListingScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _pickedImages = files;
-        _pickedBytes = bytesList;
+        _pickedImages.addAll(files);
+        _pickedBytes.addAll(bytesList);
+        _submitError = null;
       });
     } catch (e) {
+      if (!mounted) return;
       widget.onShowToast('Could not pick images: ${SupabaseService.formatError(e)}');
+    }
+  }
+
+  Future<void> _pickFromCamera() async {
+    try {
+      if (_remainingPhotoSlots <= 0) return;
+      final file = await _storageService.pickSingleImage(source: ImageSource.camera);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _pickedImages.add(file);
+        _pickedBytes.add(bytes);
+        _submitError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      widget.onShowToast('Could not open camera: ${SupabaseService.formatError(e)}');
+    }
+  }
+
+  Future<void> _openMapPinPicker() async {
+    final result = await showMapPinPickerSheet(
+      context,
+      initialPoint: _selectedPoint,
+      initialSector: _sectorController.text,
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _selectedPoint = result.point;
+        _sectorController.text = result.sectorLabel;
+      });
     }
   }
 
   Future<void> _submit() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
+      setState(() => _submitError = 'Please enter an item name.');
       widget.onShowToast('Please enter an item name.');
       return;
     }
     final price = int.tryParse(_priceController.text.trim()) ?? 0;
     if (price < 50) {
+      setState(
+        () => _submitError = 'Please enter a valid daily price (min Rs 50).',
+      );
       widget.onShowToast('Please enter a valid daily price (min Rs 50).');
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
     try {
       final editing = widget.appState.editingItem;
       await widget.appState.saveListing(
@@ -132,6 +263,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
         newImages: _pickedImages,
         existingImageUrls: _existingImageUrls,
         isAvailable: _isAvailable,
+        latitude: _selectedPoint.latitude,
+        longitude: _selectedPoint.longitude,
       );
 
       if (!mounted) return;
@@ -142,6 +275,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
         _pickedImages = [];
         _pickedBytes = [];
         _existingImageUrls = [];
+        _submitError = null;
       });
       widget.onShowToast(
         editing != null
@@ -150,7 +284,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      widget.onShowToast(SupabaseService.formatError(e));
+      final formatted = SupabaseService.formatError(e);
+      setState(() => _submitError = formatted);
+      widget.onShowToast(formatted);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -214,9 +350,44 @@ class _AddListingScreenState extends State<AddListingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Real Image Picker
+                if (_submitError != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDECEC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFF5C2C2)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: Color(0xFFB3261E),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _submitError!,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFB3261E),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                // Real Image Picker (Gallery + Camera, up to 4 total)
                 GestureDetector(
-                  onTap: _isSubmitting ? null : _pickImages,
+                  onTap: _isSubmitting ? null : _showPhotoSourcePicker,
                   child: CustomPaint(
                     painter: _DashedRectPainter(
                       color:
@@ -245,11 +416,12 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                               ClipRRect(
                                                 borderRadius:
                                                     BorderRadius.circular(10),
-                                                child: Image.network(
-                                                  entry.value,
+                                                child: ListingImage(
+                                                  source: entry.value,
+                                                  fallbackEmoji: '🖼️',
+                                                  emojiSize: 22,
                                                   width: 64,
                                                   height: 64,
-                                                  fit: BoxFit.cover,
                                                 ),
                                               ),
                                               Positioned(
@@ -278,22 +450,54 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                             ],
                                           ),
                                         ),
-                                    ..._pickedBytes.map(
-                                      (bytes) => ClipRRect(
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Image.memory(
-                                          bytes,
-                                          width: 64,
-                                          height: 64,
-                                          fit: BoxFit.cover,
-                                        ),
+                                    ..._pickedBytes.asMap().entries.map(
+                                      (entry) => Stack(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            child: Image.memory(
+                                              entry.value,
+                                              width: 64,
+                                              height: 64,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                          Positioned(
+                                            top: 2,
+                                            right: 2,
+                                            child: GestureDetector(
+                                              onTap: () => setState(() {
+                                                _pickedBytes
+                                                    .removeAt(entry.key);
+                                                _pickedImages
+                                                    .removeAt(entry.key);
+                                              }),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.all(2),
+                                                decoration: const BoxDecoration(
+                                                  color: Colors.black54,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.close,
+                                                  size: 12,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Tap to change photos (${_existingImageUrls.length + _pickedBytes.length} selected)',
+                                  _remainingPhotoSlots > 0
+                                      ? 'Tap to add more photos (${_existingImageUrls.length + _pickedBytes.length}/4 selected)'
+                                      : 'Maximum 4/4 photos selected',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -307,7 +511,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                 const Text('📷', style: TextStyle(fontSize: 24)),
                                 const SizedBox(height: 4),
                                 const Text(
-                                  'Tap to pick item photos',
+                                  'Tap to pick or take item photos',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -316,7 +520,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Uploads directly to Supabase Storage (up to 4)',
+                                  'Optional • up to 4 photos (Gallery or Camera)',
                                   style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.primaryOpacity(0.55),
@@ -401,7 +605,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                const _FieldLabel('Location / Sector'),
+                const _FieldLabel('Location / Sector & Map Pin'),
                 LocationPickerField(
                   value: _sectorController.text.isEmpty
                       ? 'F-9, Islamabad'
@@ -412,9 +616,105 @@ class _AddListingScreenState extends State<AddListingScreen> {
                       currentLocation: _sectorController.text,
                     );
                     if (picked != null && mounted) {
-                      setState(() => _sectorController.text = picked);
+                      setState(() {
+                        _sectorController.text = picked;
+                        _selectedPoint = LocationCoordinates.resolveForItem(
+                          sector: picked,
+                          applySpread: false,
+                        );
+                      });
                     }
                   },
+                ),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: _isSubmitting ? null : _openMapPinPicker,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      height: 112,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Stack(
+                        children: [
+                          IgnorePointer(
+                            child: FlutterMap(
+                              key: ValueKey(
+                                '${_selectedPoint.latitude.toStringAsFixed(4)}_${_selectedPoint.longitude.toStringAsFixed(4)}',
+                              ),
+                              options: MapOptions(
+                                initialCenter: _selectedPoint,
+                                initialZoom: 13.5,
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate: LocationCoordinates.osmTileUrl,
+                                  userAgentPackageName:
+                                      LocationCoordinates.userAgentPackageName,
+                                ),
+                                MarkerLayer(
+                                  markers: [
+                                    Marker(
+                                      point: _selectedPoint,
+                                      width: 36,
+                                      height: 36,
+                                      alignment: Alignment.topCenter,
+                                      child: const Icon(
+                                        Icons.location_on_rounded,
+                                        size: 34,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.2),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.edit_location_alt_rounded,
+                                    size: 13,
+                                    color: AppColors.accent,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Adjust Pin',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
 
