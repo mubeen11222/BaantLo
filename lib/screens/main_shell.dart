@@ -285,32 +285,43 @@ class _MainShellState extends State<MainShell> {
             );
           }
 
-          // Desktop/Web preview frame matching baantlo_prototype.html
-          final frameHeight =
-              (constraints.maxHeight * 0.90).clamp(640.0, 812.0);
+          // Responsive centered phone-width container for Chrome desktop & wide screens
+          final maxH = constraints.maxHeight;
+          final verticalPadding = maxH > 720 ? 20.0 : 8.0;
+          final availableH = (maxH - verticalPadding * 2).clamp(320.0, 860.0);
           return Scaffold(
             backgroundColor: AppColors.outerCanvas,
             body: Center(
-              child: Container(
-                width: 395,
-                height: frameHeight,
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(40),
-                  border: Border.all(
-                    color: AppColors.frameBezel,
-                    width: 8,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryOpacity(0.24),
-                      blurRadius: 36,
-                      offset: const Offset(0, 18),
-                    ),
-                  ],
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: verticalPadding,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: _buildAppBody(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 440,
+                    maxHeight: availableH,
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(
+                        color: AppColors.frameBezel,
+                        width: 6,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryOpacity(0.20),
+                          blurRadius: 32,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _buildAppBody(),
+                  ),
+                ),
               ),
             ),
           );

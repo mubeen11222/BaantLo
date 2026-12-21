@@ -1,5 +1,5 @@
-import 'dart:typed_data';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
@@ -121,8 +121,15 @@ class _AddListingScreenState extends State<AddListingScreen> {
       return;
     }
 
+    // On Chrome/Web, open the browser file picker directly for a smooth UX.
+    if (kIsWeb) {
+      await _pickFromGallery();
+      return;
+    }
+
     final choice = await showModalBottomSheet<String>(
       context: context,
+      constraints: const BoxConstraints(maxWidth: 460),
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),

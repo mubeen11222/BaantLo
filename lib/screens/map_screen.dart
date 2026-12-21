@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,6 +7,7 @@ import '../data/location_coordinates.dart';
 import '../models/rental_models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/listing_image.dart';
+import '../widgets/map_item_pin.dart';
 import '../widgets/whatsapp_sheet.dart';
 
 class MapScreen extends StatefulWidget {
@@ -22,14 +24,41 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen>
+    with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
+  late final AnimationController _cameraAnimController;
+  Animation<double>? _cameraAnimation;
+  VoidCallback? _cameraListener;
+
   String _selectedCategoryFilter = 'all';
+  String? _selectedPinId;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+    );
+  }
 
   @override
   void dispose() {
+    _detachCameraListener();
+    _cameraAnimController.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _detachCameraListener() {
+    final listener = _cameraListener;
+    final anim = _cameraAnimation;
+    if (listener != null && anim != null) {
+      anim.removeListener(listener);
+    }
+    _cameraListener = null;
+    _cameraAnimation = null;
   }
 
   List<RentalItem> get _filteredItems {
@@ -54,29 +83,83 @@ class _MapScreenState extends State<MapScreen> {
     return LocationCoordinates.defaultCenter;
   }
 
-  void _moveToItem(RentalItem item) {
+  void _animateCameraTo(LatLng destCenter, double destZoom) {
+    final startCenter = _mapController.camera.center;
+    final startZoom = _mapController.camera.zoom;
+
+    final latTween = Tween<double>(
+      begin: startCenter.latitude,
+      end: destCenter.latitude,
+    );
+    final lngTween = Tween<double>(
+      begin: startCenter.longitude,
+      end: destCenter.longitude,
+    );
+    final zoomTween = Tween<double>(begin: startZoom, end: destZoom);
+
+    _detachCameraListener();
+    _cameraAnimController.stop();
+    _cameraAnimController.reset();
+
+    final curve = CurvedAnimation(
+      parent: _cameraAnimController,
+      curve: Curves.easeOutCubic,
+    );
+    _cameraAnimation = curve;
+
+    void listener() {
+      if (!mounted) return;
+      final t = curve.value;
+      _mapController.move(
+        LatLng(latTween.transform(t), lngTween.transform(t)),
+        zoomTween.transform(t),
+      );
+    }
+
+    _cameraListener = listener;
+    curve.addListener(listener);
+    _cameraAnimController.forward().whenComplete(() {
+      if (_cameraListener == listener) {
+        _detachCameraListener();
+      }
+    });
+  }
+
+  void _selectItemPin(RentalItem item) {
+    setState(() => _selectedPinId = item.id);
     widget.appState.selectMapPin(item.id);
+
     final pt = _itemPoint(item);
-    final zoom = _mapController.camera.zoom < 12.5
-        ? 13.0
-        : _mapController.camera.zoom;
-    _mapController.move(pt, zoom);
+    final currentZoom = _mapController.camera.zoom;
+    final targetZoom = currentZoom < 12.8 ? 13.2 : currentZoom;
+
+    // Shift center slightly south so the selected pin sits clearly above the
+    // compact bottom preview card.
+    final southShift = 0.008 / math.pow(2, targetZoom - 12.5);
+    final targetCenter = LatLng(pt.latitude - southShift, pt.longitude);
+    _animateCameraTo(targetCenter, targetZoom);
+  }
+
+  void _dismissPreview() {
+    if (_selectedPinId != null) {
+      setState(() => _selectedPinId = null);
+    }
   }
 
   void _fitAllOrRecenter(List<RentalItem> items) {
     if (items.isEmpty) {
-      _mapController.move(_referenceCenter, 12.5);
+      _animateCameraTo(_referenceCenter, 12.5);
       return;
     }
     if (items.length == 1) {
-      _mapController.move(_itemPoint(items.first), 14.0);
+      _animateCameraTo(_itemPoint(items.first), 14.0);
       return;
     }
     final bounds = LatLngBounds.fromPoints(items.map(_itemPoint).toList());
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.fromLTRB(56, 130, 56, 220),
+        padding: const EdgeInsets.fromLTRB(56, 130, 56, 200),
         maxZoom: 15.0,
       ),
     );
@@ -88,22 +171,23 @@ class _MapScreenState extends State<MapScreen> {
     final items = _filteredItems;
 
     RentalItem? selectedItem;
-    if (items.isNotEmpty) {
-      selectedItem = items.firstWhere(
-        (i) => i.id == widget.appState.selectedMapPinId,
-        orElse: () => items.first,
-      );
+    if (_selectedPinId != null && items.isNotEmpty) {
+      for (final item in items) {
+        if (item.id == _selectedPinId) {
+          selectedItem = item;
+          break;
+        }
+      }
     }
 
-    final initialCenter = selectedItem != null
-        ? _itemPoint(selectedItem)
-        : _referenceCenter;
-
     final userCenter = _referenceCenter;
+    final initialCenter = items.isNotEmpty
+        ? _itemPoint(items.first)
+        : userCenter;
 
-    // Order markers so selected pin renders cleanly on top
+    // Order markers so the selected pin renders cleanly on top
     final orderedItems = selectedItem == null
-        ? const <RentalItem>[]
+        ? items
         : [
             ...items.where((i) => i.id != selectedItem!.id),
             selectedItem,
@@ -113,7 +197,7 @@ class _MapScreenState extends State<MapScreen> {
       color: AppColors.background,
       child: Stack(
         children: [
-          // Real Interactive OpenStreetMap
+          // Real Interactive OpenStreetMap (works identically on Android & Chrome)
           Positioned.fill(
             child: FlutterMap(
               mapController: _mapController,
@@ -122,6 +206,7 @@ class _MapScreenState extends State<MapScreen> {
                 initialZoom: 12.5,
                 minZoom: 9.5,
                 maxZoom: 18.0,
+                onTap: (_, _) => _dismissPreview(),
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
@@ -157,65 +242,18 @@ class _MapScreenState extends State<MapScreen> {
                         ),
                       ),
                     ),
-                    // Interactive rental price pins
+                    // Interactive circular category icon pins
                     ...orderedItems.map((item) {
                       final isSelected = item.id == selectedItem?.id;
                       return Marker(
                         point: _itemPoint(item),
-                        width: 96,
-                        height: 40,
-                        child: Center(
-                          child: GestureDetector(
-                            onTap: () => _moveToItem(item),
-                            child: AnimatedScale(
-                              scale: isSelected ? 1.12 : 1.0,
-                              duration: const Duration(milliseconds: 160),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppColors.accent
-                                      : AppColors.secondary,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppColors.primaryOpacity(0.30)
-                                        : Colors.white.withValues(alpha: 0.85),
-                                    width: isSelected ? 1.8 : 1.3,
-                                  ),
-                                  boxShadow: [
-                                    if (isSelected)
-                                      BoxShadow(
-                                        color: AppColors.accentOpacity(0.45),
-                                        blurRadius: 0,
-                                        spreadRadius: 4,
-                                      ),
-                                    BoxShadow(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.22),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Text(
-                                  formatPKR(item.price),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.clip,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: isSelected
-                                        ? AppColors.primary
-                                        : Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        width: 58,
+                        height: 58,
+                        child: MapItemPin(
+                          category: item.category,
+                          isSelected: isSelected,
+                          semanticLabel: '${item.title} map pin',
+                          onTap: () => _selectItemPin(item),
                         ),
                       );
                     }),
@@ -224,10 +262,11 @@ class _MapScreenState extends State<MapScreen> {
                 // OSM Attribution (required by OpenStreetMap usage policy)
                 Align(
                   alignment: Alignment.bottomLeft,
-                  child: Padding(
+                  child: AnimatedPadding(
+                    duration: const Duration(milliseconds: 200),
                     padding: EdgeInsets.only(
                       left: 12,
-                      bottom: selectedItem != null ? 182 : 18,
+                      bottom: selectedItem != null ? 186 : 18,
                     ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -235,7 +274,7 @@ class _MapScreenState extends State<MapScreen> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.82),
+                        color: Colors.white.withValues(alpha: 0.85),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Text(
@@ -333,18 +372,28 @@ class _MapScreenState extends State<MapScreen> {
                       _MapFilterChip(
                         label: 'All',
                         selected: _selectedCategoryFilter == 'all',
-                        onTap: () =>
-                            setState(() => _selectedCategoryFilter = 'all'),
+                        onTap: () => setState(() {
+                          _selectedCategoryFilter = 'all';
+                        }),
                       ),
                       ...BaantLoState.categories.map(
                         (cat) => Padding(
                           padding: const EdgeInsets.only(left: 6),
                           child: _MapFilterChip(
-                            label: '${cat.emoji} ${cat.name.split(' ').first}',
+                            icon: categoryIconFor(cat.id),
+                            label: cat.name.split(' ').first,
                             selected: _selectedCategoryFilter == cat.id,
-                            onTap: () => setState(
-                              () => _selectedCategoryFilter = cat.id,
-                            ),
+                            onTap: () => setState(() {
+                              _selectedCategoryFilter = cat.id;
+                              if (_selectedPinId != null &&
+                                  !widget.appState.items.any(
+                                    (i) =>
+                                        i.id == _selectedPinId &&
+                                        i.category == cat.id,
+                                  )) {
+                                _selectedPinId = null;
+                              }
+                            }),
                           ),
                         ),
                       ),
@@ -356,9 +405,11 @@ class _MapScreenState extends State<MapScreen> {
           ),
 
           // Zoom & Recenter Controls
-          Positioned(
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
             right: 12,
-            bottom: selectedItem != null ? 190 : 30,
+            bottom: selectedItem != null ? 194 : 30,
             child: Column(
               children: [
                 _MapControlButton(
@@ -370,7 +421,7 @@ class _MapScreenState extends State<MapScreen> {
                 _MapControlButton(
                   tooltip: 'Zoom in',
                   icon: Icons.add_rounded,
-                  onTap: () => _mapController.move(
+                  onTap: () => _animateCameraTo(
                     _mapController.camera.center,
                     (_mapController.camera.zoom + 1).clamp(9.5, 18.0),
                   ),
@@ -379,7 +430,7 @@ class _MapScreenState extends State<MapScreen> {
                 _MapControlButton(
                   tooltip: 'Zoom out',
                   icon: Icons.remove_rounded,
-                  onTap: () => _mapController.move(
+                  onTap: () => _animateCameraTo(
                     _mapController.camera.center,
                     (_mapController.camera.zoom - 1).clamp(9.5, 18.0),
                   ),
@@ -388,56 +439,80 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          // Bottom Selected Pin Preview Card or Empty Banner
+          // Compact Bottom Preview Card (or empty category notice)
           Positioned(
             left: 12,
             right: 12,
             bottom: 20,
-            child: selectedItem == null
-                ? Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primaryOpacity(0.12),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      allItems.isEmpty
-                          ? 'No listings available on the map yet.'
-                          : 'No listings in this category yet. Tap "All" to view all items.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  )
-                : _MapItemPreviewCard(
-                    item: selectedItem,
-                    distanceKm: LocationCoordinates.distanceKm(
-                      userCenter,
-                      _itemPoint(selectedItem),
-                    ),
-                    onOpenWhatsApp: () => widget.onOpenWhatsApp(
-                      WhatsAppSheetData(
-                        owner: selectedItem!.owner,
-                        number: selectedItem.whatsapp,
-                        itemTitle: selectedItem.title,
-                      ),
-                    ),
-                    onViewDetails: () => widget.appState.openItemDetail(
-                      selectedItem!.id,
-                      fromScreen: AppScreen.map,
-                    ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.18),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
                   ),
+                );
+              },
+              child: items.isEmpty
+                  ? Container(
+                      key: const ValueKey('map-empty-banner'),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primaryOpacity(0.12),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        allItems.isEmpty
+                            ? 'No listings available on the map yet.'
+                            : 'No listings in this category yet. Tap "All" to view all items.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    )
+                  : selectedItem == null
+                      ? const SizedBox.shrink(key: ValueKey('map-no-selection'))
+                      : _MapItemPreviewCard(
+                          key: ValueKey(selectedItem.id),
+                          item: selectedItem,
+                          category: widget.appState
+                              .getCategoryMeta(selectedItem.category),
+                          distanceKm: LocationCoordinates.distanceKm(
+                            userCenter,
+                            _itemPoint(selectedItem),
+                          ),
+                          onDismiss: _dismissPreview,
+                          onOpenWhatsApp: () => widget.onOpenWhatsApp(
+                            WhatsAppSheetData(
+                              owner: selectedItem!.owner,
+                              number: selectedItem.whatsapp,
+                              itemTitle: selectedItem.title,
+                            ),
+                          ),
+                          onViewDetails: () => widget.appState.openItemDetail(
+                            selectedItem!.id,
+                            fromScreen: AppScreen.map,
+                          ),
+                        ),
+            ),
           ),
         ],
       ),
@@ -446,11 +521,13 @@ class _MapScreenState extends State<MapScreen> {
 }
 
 class _MapFilterChip extends StatelessWidget {
+  final IconData? icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   const _MapFilterChip({
+    this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -474,13 +551,26 @@ class _MapFilterChip extends StatelessWidget {
             ),
           ),
           alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : AppColors.primary,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 13,
+                  color: selected ? AppColors.accent : AppColors.primary,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.primary,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -527,13 +617,18 @@ class _MapControlButton extends StatelessWidget {
 
 class _MapItemPreviewCard extends StatelessWidget {
   final RentalItem item;
+  final RentalCategory category;
   final double distanceKm;
+  final VoidCallback onDismiss;
   final VoidCallback onOpenWhatsApp;
   final VoidCallback onViewDetails;
 
   const _MapItemPreviewCard({
+    super.key,
     required this.item,
+    required this.category,
     required this.distanceKm,
+    required this.onDismiss,
     required this.onOpenWhatsApp,
     required this.onViewDetails,
   });
@@ -544,12 +639,12 @@ class _MapItemPreviewCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryOpacity(0.16),
-            blurRadius: 18,
+            color: AppColors.primaryOpacity(0.18),
+            blurRadius: 20,
             offset: const Offset(0, 6),
           ),
         ],
@@ -558,10 +653,12 @@ class _MapItemPreviewCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Item Photo
               Container(
-                width: 56,
-                height: 56,
+                width: 62,
+                height: 62,
                 decoration: BoxDecoration(
                   color: AppColors.background,
                   borderRadius: BorderRadius.circular(12),
@@ -570,30 +667,54 @@ class _MapItemPreviewCard extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 alignment: Alignment.center,
                 child: ListingImage(
-                  source: item.imageUrls.isNotEmpty ? item.imageUrls.first : null,
+                  source:
+                      item.imageUrls.isNotEmpty ? item.imageUrls.first : null,
                   fallbackEmoji: item.emoji,
                   emojiSize: 28,
-                  width: 56,
-                  height: 56,
+                  width: 62,
+                  height: 62,
                 ),
               ),
               const SizedBox(width: 12),
+              // Category, Title, Location & Daily Rent Price
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Flexible(
-                          child: Text(
-                            item.sector,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.secondary,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.secondaryOpacity(0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  categoryIconFor(item.category),
+                                  size: 11,
+                                  color: AppColors.secondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    category.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.secondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -608,7 +729,7 @@ class _MapItemPreviewCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       item.title,
                       maxLines: 1,
@@ -619,30 +740,58 @@ class _MapItemPreviewCard extends StatelessWidget {
                         color: AppColors.primary,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    RichText(
-                      text: TextSpan(
-                        style: const TextStyle(fontFamily: 'Inter'),
-                        children: [
-                          TextSpan(
-                            text: formatPKR(item.price),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                            ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        RichText(
+                          text: TextSpan(
+                            style: const TextStyle(fontFamily: 'Inter'),
+                            children: [
+                              TextSpan(
+                                text: formatPKR(item.price),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              TextSpan(
+                                text: '/${item.priceUnit}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.primaryOpacity(0.55),
+                                ),
+                              ),
+                            ],
                           ),
-                          TextSpan(
-                            text: '/${item.priceUnit}',
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '• ${item.sector}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 10,
                               color: AppColors.primaryOpacity(0.55),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
+                ),
+              ),
+              InkWell(
+                onTap: onDismiss,
+                borderRadius: BorderRadius.circular(99),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: AppColors.primaryOpacity(0.5),
+                  ),
                 ),
               ),
             ],

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/geocoding_service.dart';
 import '../theme/app_theme.dart';
 
 class TwinCitiesLocations {
@@ -65,6 +67,7 @@ Future<String?> showLocationPickerSheet(
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 460),
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -146,13 +149,47 @@ class _LocationPickerSheet extends StatefulWidget {
 
 class _LocationPickerSheetState extends State<_LocationPickerSheet> {
   final _searchCtrl = TextEditingController();
+  final _geocoding = GeocodingService();
   String _cityFilter = 'All';
   String _query = '';
+  List<GeocodingPlace> _remoteResults = const [];
+  bool _isSearchingRemote = false;
+  Timer? _debounce;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
+    _geocoding.dispose();
     super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() => _query = value);
+    _debounce?.cancel();
+
+    final trimmed = value.trim();
+    if (trimmed.length < 3) {
+      setState(() {
+        _remoteResults = const [];
+        _isSearchingRemote = false;
+      });
+      return;
+    }
+
+    setState(() => _isSearchingRemote = true);
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final places = await _geocoding.searchPlaces(trimmed, limit: 5);
+      if (!mounted) return;
+      final localLower =
+          _filteredLocations.map((e) => e.toLowerCase()).toSet();
+      setState(() {
+        _remoteResults = places
+            .where((p) => !localLower.contains(p.label.toLowerCase()))
+            .toList();
+        _isSearchingRemote = false;
+      });
+    });
   }
 
   List<String> get _filteredLocations {
@@ -215,7 +252,7 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
               const SizedBox(height: 10),
               TextField(
                 controller: _searchCtrl,
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: _onQueryChanged,
                 style: const TextStyle(fontSize: 12, color: AppColors.primary),
                 decoration: InputDecoration(
                   hintText: 'Search F-10, Saddar, Bahria, DHA...',
@@ -224,6 +261,19 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                     size: 18,
                     color: AppColors.primaryOpacity(0.5),
                   ),
+                  suffixIcon: _isSearchingRemote
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                        )
+                      : null,
                   filled: true,
                   fillColor: AppColors.background,
                 ),
@@ -253,58 +303,123 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: items.isEmpty
+                child: items.isEmpty && _remoteResults.isEmpty
                     ? Center(
                         child: Text(
-                          'No matching areas found.',
+                          _isSearchingRemote
+                              ? 'Searching OpenStreetMap...'
+                              : 'No matching areas found.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.primaryOpacity(0.6),
                           ),
                         ),
                       )
-                    : ListView.separated(
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(height: 1, color: AppColors.border),
-                        itemBuilder: (_, idx) {
-                          final loc = items[idx];
-                          final isSelected = loc == widget.currentLocation;
-                          return ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            leading: Icon(
-                              loc == TwinCitiesLocations.allFilterLabel
-                                  ? Icons.public_rounded
-                                  : Icons.location_on_outlined,
-                              size: 18,
-                              color: isSelected
-                                  ? AppColors.secondary
-                                  : AppColors.primaryOpacity(0.55),
-                            ),
-                            title: Text(
-                              loc,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isSelected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                                color: AppColors.primary,
+                    : ListView(
+                        children: [
+                          ...items.map((loc) {
+                            final isSelected = loc == widget.currentLocation;
+                            return Column(
+                              children: [
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  leading: Icon(
+                                    loc == TwinCitiesLocations.allFilterLabel
+                                        ? Icons.public_rounded
+                                        : Icons.location_on_outlined,
+                                    size: 18,
+                                    color: isSelected
+                                        ? AppColors.secondary
+                                        : AppColors.primaryOpacity(0.55),
+                                  ),
+                                  title: Text(
+                                    loc,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  trailing: isSelected
+                                      ? const Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 18,
+                                          color: AppColors.secondary,
+                                        )
+                                      : null,
+                                  onTap: () => Navigator.pop(context, loc),
+                                ),
+                                const Divider(
+                                  height: 1,
+                                  color: AppColors.border,
+                                ),
+                              ],
+                            );
+                          }),
+                          if (_remoteResults.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+                              child: Text(
+                                'MAP SEARCH RESULTS',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                  color: AppColors.primaryOpacity(0.5),
+                                ),
                               ),
                             ),
-                            trailing: isSelected
-                                ? const Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 18,
-                                    color: AppColors.secondary,
-                                  )
-                                : null,
-                            onTap: () => Navigator.pop(context, loc),
-                          );
-                        },
+                            ..._remoteResults.map(
+                              (place) => Column(
+                                children: [
+                                  ListTile(
+                                    dense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    leading: const Icon(
+                                      Icons.travel_explore_rounded,
+                                      size: 18,
+                                      color: AppColors.secondary,
+                                    ),
+                                    title: Text(
+                                      place.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      place.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: AppColors.primaryOpacity(0.55),
+                                      ),
+                                    ),
+                                    onTap: () =>
+                                        Navigator.pop(context, place.label),
+                                  ),
+                                  const Divider(
+                                    height: 1,
+                                    color: AppColors.border,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
               ),
             ],
