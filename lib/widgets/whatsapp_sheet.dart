@@ -1,6 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
+
+/// Strips non-numeric characters and normalizes leading local `0` to Pakistan
+/// country code `92` (e.g., `+92 300 0000000` -> `923000000000`,
+/// `0300-1234567` -> `923001234567`).
+String sanitizeWhatsAppNumber(String phone) {
+  var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith('0')) {
+    digits = '92${digits.substring(1)}';
+  }
+  return digits;
+}
+
+/// Builds a universal `https://wa.me/<digits>?text=<encoded>` link that works
+/// reliably on both Flutter Web (Chrome) and mobile devices.
+Uri buildWhatsAppUri({
+  required String phone,
+  required String itemTitle,
+}) {
+  final digits = sanitizeWhatsAppNumber(phone);
+  final message =
+      'Assalam-o-Alaikum! I saw your listing "$itemTitle" on BaantLo and would like to inquire about renting it.';
+  final encodedMessage = Uri.encodeComponent(message);
+  return Uri.parse('https://wa.me/$digits?text=$encodedMessage');
+}
 
 class WhatsAppSheetData {
   final String owner;
@@ -31,7 +56,50 @@ class WhatsAppHandoffSheet extends StatelessWidget {
     onShowToast('WhatsApp number copied!');
   }
 
-  void _openWhatsApp() {
+  Future<void> _openWhatsApp(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final digits = sanitizeWhatsAppNumber(data.number);
+
+    if (digits.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open WhatsApp — please use the Copy button instead.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final uri = buildWhatsAppUri(
+      phone: data.number,
+      itemTitle: data.itemTitle,
+    );
+
+    // Call launchUrl directly without prior awaits (e.g. canLaunchUrl) so
+    // Chrome does not block the popup tab.
+    bool launched = false;
+    try {
+      launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_blank',
+      );
+    } catch (_) {
+      launched = false;
+    }
+
+    if (!launched) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open WhatsApp automatically. Please use the Copy button instead.',
+          ),
+        ),
+      );
+      return;
+    }
+
     onClose();
     onShowToast('Opening WhatsApp chat with ${data.owner}...');
   }
@@ -208,7 +276,7 @@ class WhatsAppHandoffSheet extends StatelessWidget {
                       Expanded(
                         flex: 16,
                         child: ElevatedButton(
-                          onPressed: _openWhatsApp,
+                          onPressed: () => _openWhatsApp(context),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.secondary,
                             foregroundColor: Colors.white,
