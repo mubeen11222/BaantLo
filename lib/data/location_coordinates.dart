@@ -69,6 +69,7 @@ class LocationCoordinates {
     'Airport Housing Society, Rawalpindi': LatLng(33.5820, 73.1165),
     'Saddar, Rawalpindi': LatLng(33.5973, 73.0528),
     'Satellite Town, Rawalpindi': LatLng(33.6352, 73.0699),
+    '6th Road, Rawalpindi': LatLng(33.6410, 73.0736),
     'Chaklala Scheme 3, Rawalpindi': LatLng(33.5882, 73.0933),
     'Bahria Town Phase 1-8, Rawalpindi': LatLng(33.5326, 73.1066),
     'DHA Rawalpindi': LatLng(33.5282, 73.1530),
@@ -100,6 +101,23 @@ class LocationCoordinates {
       if (lower.contains(shortName) || keyLower.contains(lower)) {
         return entry.value;
       }
+    }
+
+    // Common Urdu / alternate names returned by reverse geocoders
+    if (normalized.contains('سٹلائٹ ٹاؤن') ||
+        normalized.contains('سیٹلائٹ ٹاؤن')) {
+      return sectorCoords['Satellite Town, Rawalpindi'];
+    }
+    if (lower.contains('6th road') ||
+        lower.contains('sixth road') ||
+        normalized.contains('چھٹی سڑک')) {
+      return sectorCoords['6th Road, Rawalpindi'];
+    }
+    if (normalized.contains('فضل ٹاؤن')) {
+      return sectorCoords['Fazal Town, Rawalpindi'];
+    }
+    if (normalized.contains('صدر')) {
+      return sectorCoords['Saddar, Rawalpindi'];
     }
 
     // Match Islamabad sector codes like F-10, G-9, I-8, E-7, H-12, D-12

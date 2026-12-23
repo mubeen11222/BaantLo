@@ -44,6 +44,7 @@ class GeocodingService {
         'q': trimmed,
         'format': 'jsonv2',
         'addressdetails': '1',
+        'accept-language': 'en',
         'countrycodes': 'pk',
         'limit': '$limit',
         // Prefer Islamabad / Rawalpindi bounding box without excluding rest of PK
@@ -92,6 +93,7 @@ class GeocodingService {
         'lon': point.longitude.toStringAsFixed(6),
         'format': 'jsonv2',
         'addressdetails': '1',
+        'accept-language': 'en',
       });
 
       final response = await _client

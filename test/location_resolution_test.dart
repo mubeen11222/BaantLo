@@ -96,6 +96,17 @@ void main() {
     final e9 = LocationCoordinates.lookupSector('E-9, Islamabad');
     expect(e9, isNotNull);
     expect(e9!.latitude, closeTo(33.7133, 0.01));
+
+    final urduSatelliteTown = LocationCoordinates.lookupSector(
+      'سٹلائٹ ٹاؤن، بلدیہ عظمی راولپنڈی',
+    );
+    expect(urduSatelliteTown, isNotNull);
+    expect(urduSatelliteTown!.latitude, closeTo(33.6352, 0.01));
+    expect(urduSatelliteTown, isNot(LocationCoordinates.defaultCenter));
+
+    final sixthRoad = LocationCoordinates.lookupSector('6th Road, Rawalpindi');
+    expect(sixthRoad, isNotNull);
+    expect(sixthRoad!.latitude, closeTo(33.6410, 0.01));
   });
 
   test('Guest has no fake F-9 user dot; signed-in user gets Fazal Town; GPS overrides',

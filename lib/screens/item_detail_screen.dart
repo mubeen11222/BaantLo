@@ -650,47 +650,45 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                     widget.appState.navigateTab(AppTab.map);
                                   },
                                   child: IgnorePointer(
-                                    child: FlutterMap(
-                                      options: MapOptions(
-                                        initialCenter:
-                                            LocationCoordinates.resolveForItem(
-                                          latitude: item.latitude,
-                                          longitude: item.longitude,
-                                          sector: item.sector,
-                                          seed: item.id,
-                                        ),
-                                        initialZoom: 13.8,
-                                      ),
-                                      children: [
-                                        TileLayer(
-                                          urlTemplate:
-                                              LocationCoordinates.osmTileUrl,
-                                          userAgentPackageName:
-                                              LocationCoordinates
-                                                  .userAgentPackageName,
-                                        ),
-                                        MarkerLayer(
-                                          markers: [
-                                            Marker(
-                                              point: LocationCoordinates
-                                                  .resolveForItem(
-                                                latitude: item.latitude,
-                                                longitude: item.longitude,
-                                                sector: item.sector,
-                                                seed: item.id,
-                                              ),
-                                              width: 40,
-                                              height: 40,
-                                              alignment: Alignment.topCenter,
-                                              child: const Icon(
-                                                Icons.location_on_rounded,
-                                                size: 38,
-                                                color: AppColors.primary,
-                                              ),
+                                    child: Builder(
+                                      builder: (context) {
+                                        final itemPt =
+                                            widget.appState.itemPoint(item);
+                                        return FlutterMap(
+                                          key: ValueKey(
+                                            '${item.id}_${itemPt.latitude.toStringAsFixed(4)}_${itemPt.longitude.toStringAsFixed(4)}',
+                                          ),
+                                          options: MapOptions(
+                                            initialCenter: itemPt,
+                                            initialZoom: 13.8,
+                                          ),
+                                          children: [
+                                            TileLayer(
+                                              urlTemplate:
+                                                  LocationCoordinates.osmTileUrl,
+                                              userAgentPackageName:
+                                                  LocationCoordinates
+                                                      .userAgentPackageName,
+                                            ),
+                                            MarkerLayer(
+                                              markers: [
+                                                Marker(
+                                                  point: itemPt,
+                                                  width: 40,
+                                                  height: 40,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  child: const Icon(
+                                                    Icons.location_on_rounded,
+                                                    size: 38,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ],
-                                        ),
-                                      ],
+                                        );
+                                      },
                                     ),
                                   ),
                                 ),

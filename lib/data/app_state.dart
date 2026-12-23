@@ -184,6 +184,11 @@ class BaantLoState extends ChangeNotifier {
       final items = await _listingService.fetchAvailableItems();
       if (request != _itemsRequest) return;
       _items = items;
+      for (final item in items) {
+        if (item.latitude == null || item.longitude == null) {
+          _ensureSectorGeocoded(item.sector);
+        }
+      }
       if (selectedMapItemOrNull == null) selectedMapPinId = '';
     } catch (e) {
       if (request == _itemsRequest) itemsError = SupabaseService.formatError(e);
@@ -229,7 +234,14 @@ class BaantLoState extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await _listingService.fetchMyListings(uid);
-      if (current()) _myListings = result;
+      if (current()) {
+        _myListings = result;
+        for (final item in result) {
+          if (item.latitude == null || item.longitude == null) {
+            _ensureSectorGeocoded(item.sector);
+          }
+        }
+      }
     } catch (e) {
       if (current()) listingsError = SupabaseService.formatError(e);
     } finally {
@@ -458,12 +470,31 @@ class BaantLoState extends ChangeNotifier {
   LatLng get referenceCenter =>
       userLocationPoint ?? LocationCoordinates.defaultCenter;
 
-  LatLng itemPoint(RentalItem item) => LocationCoordinates.resolveForItem(
-    latitude: item.latitude,
-    longitude: item.longitude,
-    sector: item.sector,
-    seed: item.id,
-  );
+  LatLng itemPoint(RentalItem item) {
+    if (item.latitude != null &&
+        item.longitude != null &&
+        item.latitude!.isFinite &&
+        item.longitude!.isFinite &&
+        (item.latitude!.abs() > 0.01 || item.longitude!.abs() > 0.01)) {
+      return LatLng(item.latitude!, item.longitude!);
+    }
+
+    if (LocationCoordinates.lookupSector(item.sector) != null) {
+      return LocationCoordinates.resolveForItem(
+        sector: item.sector,
+        seed: item.id,
+      );
+    }
+
+    final cached = _geocodedSectorCache[item.sector.trim().toLowerCase()];
+    if (cached != null) return cached;
+
+    _ensureSectorGeocoded(item.sector);
+    return LocationCoordinates.resolveForItem(
+      sector: item.sector,
+      seed: item.id,
+    );
+  }
 
   double distanceKm(RentalItem item) =>
       LocationCoordinates.distanceKm(referenceCenter, itemPoint(item));
