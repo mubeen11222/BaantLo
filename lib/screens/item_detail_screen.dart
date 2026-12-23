@@ -5,6 +5,7 @@ import '../data/location_coordinates.dart';
 import '../models/rental_models.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
 import '../widgets/whatsapp_sheet.dart';
 
@@ -162,6 +163,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     }
 
     final cat = widget.appState.getCategoryMeta(item.category);
+    final displayImages = item.displayImageUrls;
+    final itemIcon = listingIconFor(item.title, item.category);
     final total = item.price * _selectedDays;
 
     return Column(
@@ -178,13 +181,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   color: AppColors.primary,
                   child: Stack(
                     children: [
-                      if (item.imageUrls.isNotEmpty)
+                      if (displayImages.isNotEmpty)
                         PageView.builder(
-                          itemCount: item.imageUrls.length,
+                          itemCount: displayImages.length,
                           itemBuilder: (_, idx) => ListingImage(
-                            source: item.imageUrls[idx],
+                            source: displayImages[idx],
+                            fallbackIcon: itemIcon,
                             fallbackEmoji: item.emoji,
-                            emojiSize: 52,
+                            iconSize: 52,
+                            iconColor: AppColors.cream,
                             width: double.infinity,
                           ),
                         )
@@ -201,9 +206,79 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               ),
                             ),
                             alignment: Alignment.center,
-                            child: Text(
-                              item.emoji,
-                              style: const TextStyle(fontSize: 52),
+                            child: Icon(
+                              itemIcon,
+                              size: 46,
+                              color: AppColors.cream,
+                            ),
+                          ),
+                        ),
+                      if (item.usesReferencePhoto)
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: GestureDetector(
+                            onTap: item.referencePhotoCredit == null
+                                ? null
+                                : () {
+                                    final credit = item.referencePhotoCredit!;
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text(
+                                          'Reference photo credit',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                        content: Text(
+                                          'This is a curated reference photo shown because the owner has not uploaded their own photo yet.\n\n${credit.attribution}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(ctx),
+                                            child: const Text('Close'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryOpacity(0.80),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'Sample photo',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.cream,
+                                    ),
+                                  ),
+                                  if (item.referencePhotoCredit != null) ...[
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 12,
+                                      color: AppColors.cream,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
                         ),

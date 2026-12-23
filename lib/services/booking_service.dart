@@ -74,7 +74,7 @@ class BookingService {
           'status': 'pending',
         })
         .select(
-          '*, items:item_id(title, emoji), renter:renter_id(full_name), owner:owner_id(full_name)',
+          '*, items:item_id(title, category, emoji, image_urls), renter:renter_id(full_name), owner:owner_id(full_name)',
         )
         .single();
 
@@ -88,7 +88,7 @@ class BookingService {
     final rows = await _client
         .from('bookings')
         .select(
-          '*, items:item_id(title, emoji), renter:renter_id(full_name), owner:owner_id(full_name)',
+          '*, items:item_id(title, category, emoji, image_urls), renter:renter_id(full_name), owner:owner_id(full_name)',
         )
         .eq('renter_id', uid)
         .order('created_at', ascending: false);
@@ -105,7 +105,7 @@ class BookingService {
     final rows = await _client
         .from('bookings')
         .select(
-          '*, items:item_id(title, emoji), renter:renter_id(full_name), owner:owner_id(full_name)',
+          '*, items:item_id(title, category, emoji, image_urls), renter:renter_id(full_name), owner:owner_id(full_name)',
         )
         .eq('owner_id', uid)
         .order('created_at', ascending: false);
@@ -129,7 +129,7 @@ class BookingService {
         .update({'status': status})
         .eq('id', bookingId)
         .select(
-          '*, items:item_id(title, emoji), renter:renter_id(full_name), owner:owner_id(full_name)',
+          '*, items:item_id(title, category, emoji, image_urls), renter:renter_id(full_name), owner:owner_id(full_name)',
         )
         .single();
 

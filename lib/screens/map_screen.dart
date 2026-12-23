@@ -6,6 +6,7 @@ import '../data/app_state.dart';
 import '../data/location_coordinates.dart';
 import '../models/rental_models.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
 import '../widgets/map_item_pin.dart';
 import '../widgets/whatsapp_sheet.dart';
@@ -231,7 +232,7 @@ class _MapScreenState extends State<MapScreen>
                         ),
                       ),
                     ),
-                    // Interactive circular category icon pins
+                    // Interactive circular category/item icon pins
                     ...orderedItems.map((item) {
                       final isSelected = item.id == selectedItem?.id;
                       return Marker(
@@ -240,6 +241,7 @@ class _MapScreenState extends State<MapScreen>
                         height: 58,
                         child: MapItemPin(
                           category: item.category,
+                          title: item.title,
                           isSelected: isSelected,
                           semanticLabel: '${item.title} map pin',
                           onTap: () => _selectItemPin(item),
@@ -655,13 +657,37 @@ class _MapItemPreviewCard extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 alignment: Alignment.center,
-                child: ListingImage(
-                  source:
-                      item.imageUrls.isNotEmpty ? item.imageUrls.first : null,
-                  fallbackEmoji: item.emoji,
-                  emojiSize: 28,
-                  width: 62,
-                  height: 62,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ListingImage(
+                      source: item.primaryImageUrl,
+                      fallbackIcon: listingIconFor(item.title, item.category),
+                      fallbackEmoji: item.emoji,
+                      iconSize: 28,
+                      width: 62,
+                      height: 62,
+                    ),
+                    if (item.usesReferencePhoto)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 1.5),
+                          color: AppColors.primaryOpacity(0.75),
+                          alignment: Alignment.center,
+                          child: const Text(
+                            'Sample',
+                            style: TextStyle(
+                              fontSize: 8,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.cream,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),
@@ -686,7 +712,7 @@ class _MapItemPreviewCard extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  categoryIconFor(item.category),
+                                  listingIconFor(item.title, item.category),
                                   size: 11,
                                   color: AppColors.secondary,
                                 ),

@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import '../data/app_state.dart';
+import '../data/listing_photos.dart';
 import '../data/location_coordinates.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
@@ -84,7 +85,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
       _selectedCondition =
           _conditions.contains(edit.condition) ? edit.condition : 'Good';
       _isAvailable = edit.isAvailable;
-      _existingImageUrls = List<String>.from(edit.imageUrls);
+      // Only include genuine owner uploads so editing never saves a stock/reference photo.
+      _existingImageUrls = ownerPhotos(edit.imageUrls);
       _selectedPoint = LocationCoordinates.resolveForItem(
         latitude: edit.latitude,
         longitude: edit.longitude,
@@ -392,8 +394,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                                     BorderRadius.circular(10),
                                                 child: ListingImage(
                                                   source: entry.value,
-                                                  fallbackEmoji: '🖼️',
-                                                  emojiSize: 22,
+                                                  fallbackIcon:
+                                                      Icons.image_outlined,
+                                                  iconSize: 22,
                                                   width: 64,
                                                   height: 64,
                                                 ),

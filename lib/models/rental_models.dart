@@ -1,3 +1,5 @@
+import '../data/listing_photos.dart';
+
 class RentalCategory {
   final String id;
   final String name;
@@ -110,6 +112,32 @@ class RentalItem {
         : letters.toUpperCase();
   }
 
+  /// Genuine owner-uploaded photo URLs (excludes legacy/stock asset paths).
+  List<String> get ownerImageUrls => ownerPhotos(imageUrls);
+
+  /// Catalog reference photo key used only when the owner has not uploaded photos.
+  String? get referencePhotoKey =>
+      ownerImageUrls.isEmpty ? referencePhoto(title, category) : null;
+
+  /// Whether the displayed image is a curated reference photo rather than an owner upload.
+  bool get usesReferencePhoto => referencePhotoKey != null;
+
+  /// Attribution metadata when displaying a curated reference photo.
+  PhotoCredit? get referencePhotoCredit =>
+      referencePhotoKey == null ? null : photoCredits[referencePhotoKey];
+
+  /// Ordered photos to display: genuine owner uploads first, then a matched
+  /// catalog reference photo, or empty (which triggers an item-specific icon).
+  List<String> get displayImageUrls {
+    final owned = ownerImageUrls;
+    if (owned.isNotEmpty) return owned;
+    final refKey = referencePhotoKey;
+    if (refKey != null) return [photoAsset(refKey)];
+    return const [];
+  }
+
+  String? get primaryImageUrl => displayImageUrls.firstOrNull;
+
   factory RentalItem.fromMap(
     Map<String, dynamic> map, {
     String? currentUserId,
@@ -163,7 +191,9 @@ class BookingRecord {
   final String id;
   final String itemId;
   final String itemTitle;
+  final String itemCategory;
   final String itemEmoji;
+  final List<String> itemImageUrls;
   final String renterId;
   final String renterName;
   final String ownerId;
@@ -178,7 +208,9 @@ class BookingRecord {
     required this.id,
     required this.itemId,
     required this.itemTitle,
+    this.itemCategory = '',
     required this.itemEmoji,
+    this.itemImageUrls = const [],
     required this.renterId,
     required this.renterName,
     required this.ownerId,
@@ -192,6 +224,14 @@ class BookingRecord {
 
   int get days => endDate.difference(startDate).inDays + 1;
 
+  String? get primaryImageUrl {
+    final owned = ownerPhotos(itemImageUrls);
+    if (owned.isNotEmpty) return owned.first;
+    final refKey = referencePhoto(itemTitle, itemCategory);
+    if (refKey != null) return photoAsset(refKey);
+    return null;
+  }
+
   factory BookingRecord.fromMap(Map<String, dynamic> map) {
     final item = map['items'] is Map<String, dynamic>
         ? map['items'] as Map<String, dynamic>
@@ -202,12 +242,18 @@ class BookingRecord {
     final owner = map['owner'] is Map<String, dynamic>
         ? map['owner'] as Map<String, dynamic>
         : null;
+    final rawUrls = item?['image_urls'];
+    final urls = rawUrls is List
+        ? rawUrls.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : <String>[];
 
     return BookingRecord(
       id: map['id']?.toString() ?? '',
       itemId: map['item_id']?.toString() ?? '',
       itemTitle: (item?['title'] ?? map['item_title'] ?? 'Rental Item').toString(),
+      itemCategory: (item?['category'] ?? map['item_category'] ?? '').toString(),
       itemEmoji: (item?['emoji'] ?? '📦').toString(),
+      itemImageUrls: urls,
       renterId: map['renter_id']?.toString() ?? '',
       renterName: (renter?['full_name'] ?? renter?['name'] ?? 'Renter').toString(),
       ownerId: map['owner_id']?.toString() ?? '',

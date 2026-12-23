@@ -11,6 +11,7 @@ import '../services/listing_service.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/location_picker.dart';
+import 'listing_photos.dart';
 import 'location_coordinates.dart';
 
 enum AppScreen {
@@ -490,7 +491,7 @@ class BaantLoState extends ChangeNotifier {
     final uploadedUrls = newImages.isNotEmpty
         ? await _storageService.uploadListingImages(newImages)
         : <String>[];
-    final allUrls = [...existingImageUrls, ...uploadedUrls];
+    final allUrls = [...ownerPhotos(existingImageUrls), ...uploadedUrls];
     final catMeta = getCategoryMeta(category);
     final resolvedSector = sector.trim().isEmpty ? 'F-9, Islamabad' : sector.trim();
     final point = LocationCoordinates.resolveForItem(

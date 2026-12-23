@@ -5,6 +5,7 @@ import '../models/rental_models.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -385,11 +386,13 @@ class ProfileScreen extends StatelessWidget {
                                     clipBehavior: Clip.antiAlias,
                                     alignment: Alignment.center,
                                     child: ListingImage(
-                                      source: item.imageUrls.isNotEmpty
-                                          ? item.imageUrls.first
-                                          : null,
+                                      source: item.primaryImageUrl,
+                                      fallbackIcon: listingIconFor(
+                                        item.title,
+                                        item.category,
+                                      ),
                                       fallbackEmoji: item.emoji,
-                                      emojiSize: 26,
+                                      iconSize: 26,
                                       width: 56,
                                       height: 56,
                                     ),
@@ -605,10 +608,18 @@ class _BookingCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.border),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   alignment: Alignment.center,
-                  child: Text(
-                    booking.itemEmoji,
-                    style: const TextStyle(fontSize: 24),
+                  child: ListingImage(
+                    source: booking.primaryImageUrl,
+                    fallbackIcon: listingIconFor(
+                      booking.itemTitle,
+                      booking.itemCategory,
+                    ),
+                    fallbackEmoji: booking.itemEmoji,
+                    iconSize: 24,
+                    width: 52,
+                    height: 52,
                   ),
                 ),
                 const SizedBox(width: 12),

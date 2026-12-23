@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/rental_models.dart';
 import '../theme/app_theme.dart';
+import 'listing_icons.dart';
 import 'listing_image.dart';
 
 class RentalItemCard extends StatelessWidget {
@@ -18,17 +19,14 @@ class RentalItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final src = item.imageUrls.firstOrNull;
+    final src = item.primaryImageUrl;
     final backdrop = item.category == 'tools' ? AppColors.sand : AppColors.mist;
-    final cutout =
-        src == 'assets/drill.jpeg' ||
-        src == 'assets/dig.jpg' ||
-        src == 'assets/headphones.jpg';
     final image = ListingImage(
       source: src,
+      fallbackIcon: listingIconFor(item.title, item.category),
       fallbackEmoji: item.emoji,
-      emojiSize: 40,
-      fit: cutout ? BoxFit.contain : BoxFit.cover,
+      iconSize: 38,
+      fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
     );
@@ -45,19 +43,35 @@ class RentalItemCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(18),
                 child: ColoredBox(
                   color: backdrop,
-                  child: SizedBox.expand(
-                    child: cutout
-                        ? Padding(
-                            padding: const EdgeInsets.all(15),
-                            child: ColorFiltered(
-                              colorFilter: ColorFilter.mode(
-                                backdrop,
-                                BlendMode.multiply,
-                              ),
-                              child: image,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      image,
+                      if (item.usesReferencePhoto)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
                             ),
-                          )
-                        : image,
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryOpacity(0.76),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Sample photo',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.cream,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
