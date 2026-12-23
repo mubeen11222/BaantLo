@@ -124,6 +124,7 @@ class _MainShellState extends State<MainShell> {
         return MapScreen(
           appState: _appState,
           onOpenWhatsApp: _openWhatsAppSheet,
+          onShowToast: _showToast,
         );
       case AppScreen.add:
         return AddListingScreen(

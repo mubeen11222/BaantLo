@@ -16,6 +16,8 @@ class TwinCitiesLocations {
     'F-10, Islamabad',
     'F-11, Islamabad',
     'E-7, Islamabad',
+    'E-8, Islamabad',
+    'E-9, Islamabad',
     'E-11, Islamabad',
     'G-6, Islamabad',
     'G-7, Islamabad',
@@ -40,6 +42,8 @@ class TwinCitiesLocations {
   ];
 
   static const List<String> rawalpindi = [
+    'Fazal Town, Rawalpindi',
+    'Airport Housing Society, Rawalpindi',
     'Saddar, Rawalpindi',
     'Satellite Town, Rawalpindi',
     'Chaklala Scheme 3, Rawalpindi',

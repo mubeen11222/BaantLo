@@ -14,11 +14,13 @@ import '../widgets/whatsapp_sheet.dart';
 class MapScreen extends StatefulWidget {
   final BaantLoState appState;
   final ValueChanged<WhatsAppSheetData> onOpenWhatsApp;
+  final ValueChanged<String>? onShowToast;
 
   const MapScreen({
     super.key,
     required this.appState,
     required this.onOpenWhatsApp,
+    this.onShowToast,
   });
 
   @override
@@ -71,6 +73,19 @@ class _MapScreenState extends State<MapScreen>
 
   LatLng _itemPoint(RentalItem item) => widget.appState.itemPoint(item);
   LatLng get _referenceCenter => widget.appState.referenceCenter;
+
+  Future<void> _locateMe() async {
+    final result = await widget.appState.detectCurrentLocation();
+    if (!mounted) return;
+    if (result.point != null) {
+      _animateCameraTo(result.point!, 14.5);
+      widget.onShowToast?.call(
+        'Located near ${widget.appState.activeLocationLabel}',
+      );
+    } else if (result.error != null) {
+      widget.onShowToast?.call(result.error!);
+    }
+  }
 
   void _animateCameraTo(LatLng destCenter, double destZoom) {
     final startCenter = _mapController.camera.center;
@@ -170,10 +185,11 @@ class _MapScreenState extends State<MapScreen>
       }
     }
 
+    final userLocation = widget.appState.userLocationPoint;
     final userCenter = _referenceCenter;
     final initialCenter = selectedItem != null
         ? _itemPoint(selectedItem)
-        : items.isNotEmpty ? _itemPoint(items.first) : userCenter;
+        : userLocation ?? (items.isNotEmpty ? _itemPoint(items.first) : userCenter);
 
     // Order markers so the selected pin renders cleanly on top
     final orderedItems = selectedItem == null
@@ -210,28 +226,42 @@ class _MapScreenState extends State<MapScreen>
                 ),
                 MarkerLayer(
                   markers: [
-                    // User reference area indicator
-                    Marker(
-                      point: userCenter,
-                      width: 34,
-                      height: 34,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryOpacity(0.18),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
+                    // Show user location dot ONLY when we have an actual location
+                    // (live GPS, selected area filter, or signed-in profile sector)
+                    if (userLocation != null)
+                      Marker(
+                        point: userLocation,
+                        width: 40,
+                        height: 40,
+                        child: Tooltip(
+                          message: widget.appState.isUsingLiveGps
+                              ? 'Your live GPS location'
+                              : 'Your area: ${widget.appState.activeLocationLabel}',
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: widget.appState.isUsingLiveGps
+                                  ? AppColors.secondaryOpacity(0.24)
+                                  : AppColors.primaryOpacity(0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 15,
+                              height: 15,
+                              decoration: BoxDecoration(
+                                color: widget.appState.isUsingLiveGps
+                                    ? AppColors.secondary
+                                    : AppColors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     // Interactive circular category/item icon pins
                     ...orderedItems.map((item) {
                       final isSelected = item.id == selectedItem?.id;
@@ -334,21 +364,70 @@ class _MapScreenState extends State<MapScreen>
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryOpacity(0.15),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          '● Live Map',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.secondary,
+                      InkWell(
+                        onTap: _locateMe,
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.appState.isUsingLiveGps
+                                ? AppColors.secondaryOpacity(0.18)
+                                : userLocation != null
+                                    ? AppColors.mist
+                                    : AppColors.accentOpacity(0.30),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.appState.isLocatingUser)
+                                const SizedBox(
+                                  width: 10,
+                                  height: 10,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.6,
+                                    color: AppColors.secondary,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  widget.appState.isUsingLiveGps
+                                      ? Icons.gps_fixed_rounded
+                                      : userLocation != null
+                                          ? Icons.location_on_rounded
+                                          : Icons.my_location_rounded,
+                                  size: 12,
+                                  color: widget.appState.isUsingLiveGps
+                                      ? AppColors.secondary
+                                      : AppColors.primary,
+                                ),
+                              const SizedBox(width: 4),
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 105),
+                                child: Text(
+                                  widget.appState.isUsingLiveGps
+                                      ? 'Live GPS'
+                                      : userLocation != null
+                                          ? widget.appState.activeLocationLabel
+                                              .split(',')
+                                              .first
+                                          : 'Use GPS',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: widget.appState.isUsingLiveGps
+                                        ? AppColors.secondary
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -397,7 +476,7 @@ class _MapScreenState extends State<MapScreen>
             ),
           ),
 
-          // Zoom & Recenter Controls
+          // GPS, Fit All & Zoom Controls
           AnimatedPositioned(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
@@ -406,8 +485,19 @@ class _MapScreenState extends State<MapScreen>
             child: Column(
               children: [
                 _MapControlButton(
+                  tooltip: 'Use my live GPS location',
+                  icon: widget.appState.isUsingLiveGps
+                      ? Icons.gps_fixed_rounded
+                      : Icons.my_location_rounded,
+                  iconColor: widget.appState.isUsingLiveGps
+                      ? AppColors.secondary
+                      : AppColors.primary,
+                  onTap: _locateMe,
+                ),
+                const SizedBox(height: 8),
+                _MapControlButton(
                   tooltip: 'Fit all pins',
-                  icon: Icons.my_location_rounded,
+                  icon: Icons.fit_screen_rounded,
                   onTap: () => _fitAllOrRecenter(items),
                 ),
                 const SizedBox(height: 8),
@@ -572,11 +662,13 @@ class _MapFilterChip extends StatelessWidget {
 class _MapControlButton extends StatelessWidget {
   final String tooltip;
   final IconData icon;
+  final Color iconColor;
   final VoidCallback onTap;
 
   const _MapControlButton({
     required this.tooltip,
     required this.icon,
+    this.iconColor = AppColors.primary,
     required this.onTap,
   });
 
@@ -598,7 +690,7 @@ class _MapControlButton extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.border),
             ),
-            child: Icon(icon, size: 18, color: AppColors.primary),
+            child: Icon(icon, size: 18, color: iconColor),
           ),
         ),
       ),

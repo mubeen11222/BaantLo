@@ -7,6 +7,8 @@ import '../models/rental_models.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
 import '../services/chat_service.dart';
+import '../services/device_location_service.dart';
+import '../services/geocoding_service.dart';
 import '../services/listing_service.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
@@ -46,6 +48,8 @@ class BaantLoState extends ChangeNotifier {
   final StorageService _storageService = StorageService();
   final BookingService _bookingService = BookingService();
   final ChatService _chatService;
+  final DeviceLocationService _deviceLocationService;
+  final GeocodingService _geocodingService;
   int _threadGeneration = 0;
   String? threadError;
 
@@ -54,6 +58,11 @@ class BaantLoState extends ChangeNotifier {
   final Map<String, Future<void>> _pendingReadUpdates = {};
   final Set<String> _sessionReadChatIds = {};
   final Map<String, int> _sessionReadMessageCounts = {};
+  final Map<String, LatLng> _geocodedSectorCache = {};
+  final Set<String> _geocodingInFlight = {};
+  LatLng? _liveGpsPoint;
+  String? _liveGpsLabel;
+  bool isLocatingUser = false;
 
   List<RentalItem> _items = [];
   List<RentalItem> _myListings = [];
@@ -92,7 +101,14 @@ class BaantLoState extends ChangeNotifier {
   String? activeChatId;
   ProfileTab profileTab = ProfileTab.listings;
 
-  BaantLoState({ChatService? chatService}) : _chatService = chatService ?? ChatService() {
+  BaantLoState({
+    ChatService? chatService,
+    DeviceLocationService? deviceLocationService,
+    GeocodingService? geocodingService,
+  })  : _chatService = chatService ?? ChatService(),
+        _deviceLocationService =
+            deviceLocationService ?? const DeviceLocationService(),
+        _geocodingService = geocodingService ?? GeocodingService() {
     _authSub = _authService.authStateChanges.listen((state) {
       if (state.session != null) {
         refreshAll();
@@ -129,6 +145,7 @@ class BaantLoState extends ChangeNotifier {
     _profileRequest++;
     _authSub?.cancel();
     _unsubscribeActiveChat();
+    _geocodingService.dispose();
     super.dispose();
   }
 
@@ -188,7 +205,10 @@ class BaantLoState extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await _authService.fetchCurrentProfile();
-      if (current()) _currentProfile = result;
+      if (current()) {
+        _currentProfile = result;
+        _ensureSectorGeocoded(result?.sector);
+      }
     } catch (e) {
       if (current()) profileError = SupabaseService.formatError(e);
     } finally {
@@ -320,7 +340,112 @@ class BaantLoState extends ChangeNotifier {
       avatarUrl: resolvedAvatarUrl,
       clearAvatar: clearAvatar,
     );
+    _ensureSectorGeocoded(_currentProfile?.sector);
     notifyListeners();
+  }
+
+  LatLng? _lookupCachedOrLocalSector(String? rawSector) {
+    final trimmed = rawSector?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final local = LocationCoordinates.lookupSector(trimmed);
+    if (local != null) return local;
+    return _geocodedSectorCache[trimmed.toLowerCase()];
+  }
+
+  void _ensureSectorGeocoded(String? rawSector) {
+    final trimmed = rawSector?.trim() ?? '';
+    if (trimmed.isEmpty ||
+        trimmed == TwinCitiesLocations.allFilterLabel ||
+        LocationCoordinates.lookupSector(trimmed) != null) {
+      return;
+    }
+    final key = trimmed.toLowerCase();
+    if (_geocodedSectorCache.containsKey(key) ||
+        _geocodingInFlight.contains(key)) {
+      return;
+    }
+    _geocodingInFlight.add(key);
+    unawaited(() async {
+      try {
+        final places = await _geocodingService.searchPlaces(trimmed, limit: 1);
+        if (places.isNotEmpty) {
+          _geocodedSectorCache[key] = places.first.point;
+          notifyListeners();
+        }
+      } catch (_) {
+        // Ignore network errors; fallback coordinates remain usable.
+      } finally {
+        _geocodingInFlight.remove(key);
+      }
+    }());
+  }
+
+  bool get isUsingLiveGps => _liveGpsPoint != null;
+
+  /// Explicit user location for map pin display & distance calculations:
+  /// 1. Live GPS (when user granted browser/device location)
+  /// 2. Explicitly selected location filter area
+  /// 3. Signed-in user's profile sector (local lookup or Nominatim geocoded)
+  /// Returns `null` for guests who have not shared GPS or picked an area,
+  /// so the map never displays a fake dot inside F-9 Park.
+  LatLng? get userLocationPoint {
+    if (_liveGpsPoint != null) return _liveGpsPoint;
+
+    if (selectedLocationFilter != TwinCitiesLocations.allFilterLabel) {
+      final filterPoint = _lookupCachedOrLocalSector(selectedLocationFilter);
+      if (filterPoint != null) return filterPoint;
+    }
+
+    if (isAuthenticated) {
+      final profilePoint = _lookupCachedOrLocalSector(_currentProfile?.sector);
+      if (profilePoint != null) return profilePoint;
+    }
+
+    return null;
+  }
+
+  String get activeLocationLabel {
+    if (_liveGpsPoint != null) {
+      return _liveGpsLabel ?? 'Live GPS';
+    }
+    if (selectedLocationFilter != TwinCitiesLocations.allFilterLabel) {
+      return selectedLocationFilter;
+    }
+    final profileSector = _currentProfile?.sector.trim() ?? '';
+    if (isAuthenticated && profileSector.isNotEmpty) {
+      return profileSector;
+    }
+    return 'Islamabad & RWP';
+  }
+
+  Future<DeviceLocationResult> detectCurrentLocation() async {
+    if (isLocatingUser) {
+      return DeviceLocationResult(point: _liveGpsPoint);
+    }
+    isLocatingUser = true;
+    notifyListeners();
+    try {
+      final result = await _deviceLocationService.getCurrentPosition();
+      final pt = result.point;
+      if (pt != null) {
+        _liveGpsPoint = pt;
+        _liveGpsLabel = LocationCoordinates.nearestAreaName(pt);
+        notifyListeners();
+        unawaited(() async {
+          try {
+            final label = await _geocodingService.reverseGeocode(pt);
+            if (_liveGpsPoint == pt && label.trim().isNotEmpty) {
+              _liveGpsLabel = label;
+              notifyListeners();
+            }
+          } catch (_) {}
+        }());
+      }
+      return result;
+    } finally {
+      isLocatingUser = false;
+      notifyListeners();
+    }
   }
 
   RentalCategory getCategoryMeta(String catId) {
@@ -331,8 +456,7 @@ class BaantLoState extends ChangeNotifier {
   }
 
   LatLng get referenceCenter =>
-      LocationCoordinates.lookupSector(_currentProfile?.sector ?? '') ??
-      LocationCoordinates.defaultCenter;
+      userLocationPoint ?? LocationCoordinates.defaultCenter;
 
   LatLng itemPoint(RentalItem item) => LocationCoordinates.resolveForItem(
     latitude: item.latitude,
@@ -439,6 +563,7 @@ class BaantLoState extends ChangeNotifier {
 
   void setLocationFilter(String location) {
     selectedLocationFilter = location;
+    _ensureSectorGeocoded(location);
     notifyListeners();
   }
 
