@@ -1,0 +1,71 @@
+[1mdiff --git a/android/settings.gradle.kts b/android/settings.gradle.kts[m
+[1mindex b28021a..b88c625 100644[m
+[1m--- a/android/settings.gradle.kts[m
+[1m+++ b/android/settings.gradle.kts[m
+[36m@@ -19,7 +19,7 @@[m [mpluginManagement {[m
+ [m
+ plugins {[m
+     id("dev.flutter.flutter-plugin-loader") version "1.0.0"[m
+[31m-    id("com.android.application") version "9.1.0" apply false[m
+[32m+[m[32m    id("com.android.application") version "9.1.1" apply false[m
+     id("org.jetbrains.kotlin.android") version "2.4.0" apply false[m
+ }[m
+ [m
+[1mdiff --git a/pubspec.lock b/pubspec.lock[m
+[1mindex 0a52eaa..7724951 100644[m
+[1m--- a/pubspec.lock[m
+[1m+++ b/pubspec.lock[m
+[36m@@ -440,6 +440,14 @@[m [mpackages:[m
+       url: "https://pub.dev"[m
+     source: hosted[m
+     version: "6.1.0"[m
+[32m+[m[32m  listen:[m
+[32m+[m[32m    dependency: transitive[m
+[32m+[m[32m    description:[m
+[32m+[m[32m      name: listen[m
+[32m+[m[32m      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"[m
+[32m+[m[32m      url: "https://pub.dev"[m
+[32m+[m[32m    source: hosted[m
+[32m+[m[32m    version: "1.0.1"[m
+   logging:[m
+     dependency: transitive[m
+     description:[m
+[36m@@ -468,10 +476,10 @@[m [mpackages:[m
+     dependency: transitive[m
+     description:[m
+       name: meta[m
+[31m-      sha256: c82594181e3312f3d0695fc95aaaf7758d75b8d4ae2bbecf223b9fd5109a059d[m
+[32m+[m[32m      sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"[m
+       url: "https://pub.dev"[m
+     source: hosted[m
+[31m-    version: "1.18.3"[m
+[32m+[m[32m    version: "1.19.0"[m
+   mgrs_dart:[m
+     dependency: transitive[m
+     description:[m
+[36m@@ -785,10 +793,10 @@[m [mpackages:[m
+     dependency: transitive[m
+     description:[m
+       name: test_api[m
+[31m-      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"[m
+[32m+[m[32m      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"[m
+       url: "https://pub.dev"[m
+     source: hosted[m
+[31m-    version: "0.7.12"[m
+[32m+[m[32m    version: "0.7.14"[m
+   typed_data:[m
+     dependency: transitive[m
+     description:[m
+[36m@@ -881,10 +889,10 @@[m [mpackages:[m
+     dependency: transitive[m
+     description:[m
+       name: vector_math[m
+[31m-      sha256: "1d774bbdf6b72a0b12122fc1560c9c2d2a67db5a4a4cc2bd8a5c990ab20e3188"[m
+[32m+[m[32m      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc[m
+       url: "https://pub.dev"[m
+     source: hosted[m
+[31m-    version: "2.4.0"[m
+[32m+[m[32m    version: "2.4.4"[m
+   vm_service:[m
+     dependency: transitive[m
+     description:[m
