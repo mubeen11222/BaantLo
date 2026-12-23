@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/margalla_skyline.dart';
 import '../widgets/load_error.dart';
 import '../widgets/public_profile_sheet.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/user_avatar.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
@@ -44,11 +45,13 @@ class ChatListScreen extends StatelessWidget {
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-                      itemCount: chats.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
+                  : ResponsiveContent(
+                      maxWidth: ResponsiveBreakpoints.maxChatWidth,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+                        itemCount: chats.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
               final chat = chats[index];
               final lastMsg = chat.lastMessage;
 
@@ -176,6 +179,7 @@ class ChatListScreen extends StatelessWidget {
                 ),
               );
             },
+          ),
           ),
         ),
       ],

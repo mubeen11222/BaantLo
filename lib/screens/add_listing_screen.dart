@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/listing_image.dart';
 import '../widgets/location_picker.dart';
 import '../widgets/map_pin_picker.dart';
+import '../widgets/responsive_layout.dart';
 
 class AddListingScreen extends StatefulWidget {
   final BaantLoState appState;
@@ -262,7 +263,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
     });
     try {
       final editing = widget.appState.editingItem;
-      await widget.appState.saveListing(
+      final savedOffline = await widget.appState.saveListing(
         existingItemId: editing?.id,
         title: title,
         category: _selectedCategory,
@@ -288,9 +289,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
         _submitError = null;
       });
       widget.onShowToast(
-        editing != null
-            ? '"$title" updated successfully!'
-            : '"$title" is now live on BaantLo!',
+        savedOffline
+            ? (editing != null
+                ? '"$title" updated offline. Will sync when online.'
+                : '"$title" saved offline. Will sync when online.')
+            : (editing != null
+                ? '"$title" updated successfully!'
+                : '"$title" is now live on BaantLo!'),
       );
     } catch (e) {
       if (!mounted) return;
@@ -323,7 +328,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-            child: Column(
+            child: ResponsiveContent(
+              maxWidth: ResponsiveBreakpoints.maxFormWidth,
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_submitError != null) ...[
@@ -787,6 +794,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),

@@ -7,6 +7,7 @@ import '../widgets/item_card.dart';
 import '../widgets/load_error.dart';
 import '../widgets/location_picker.dart';
 import '../widgets/margalla_skyline.dart';
+import '../widgets/responsive_layout.dart';
 
 class HomeScreen extends StatefulWidget {
   final BaantLoState appState;
@@ -68,10 +69,24 @@ class _HomeScreenState extends State<HomeScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final inset = width < 360 ? 12.0 : 20.0;
-        final columns = width < 310 || textScale > 1.4 ? 1 : 2;
-        final cardWidth = (width - inset * 2 - (columns - 1) * 14) / columns;
-        final photoHeight = (cardWidth * .93).clamp(116.0, 210.0);
+        final isDesktop = ResponsiveBreakpoints.isDesktop(width);
+        final isTablet = ResponsiveBreakpoints.isTablet(width);
+        final columns = (width < 310 || textScale > 1.4)
+            ? 1
+            : ResponsiveBreakpoints.gridColumns(width);
+        final contentWidth = width > ResponsiveBreakpoints.maxPageWidth
+            ? ResponsiveBreakpoints.maxPageWidth
+            : width;
+        final inset = isDesktop ? 28.0 : (isTablet ? 24.0 : (width < 360 ? 12.0 : 20.0));
+        final sideMargin = width > ResponsiveBreakpoints.maxPageWidth
+            ? (width - ResponsiveBreakpoints.maxPageWidth) / 2
+            : 0.0;
+        final padH = sideMargin + inset;
+        final gap = isDesktop ? 20.0 : (isTablet ? 16.0 : 14.0);
+        final cardWidth = (contentWidth - inset * 2 - (columns - 1) * gap) / columns;
+        final photoHeight = isDesktop
+            ? (cardWidth * 0.72).clamp(150.0, 220.0)
+            : (cardWidth * .93).clamp(116.0, 210.0);
         return RefreshIndicator(
           onRefresh: state.loadItems,
           child: CustomScrollView(
@@ -81,29 +96,35 @@ class _HomeScreenState extends State<HomeScreen> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverToBoxAdapter(
-                child: _HomeHeader(
-                  controller: _search,
-                  appState: state,
-                  inset: inset,
-                  onArea: _pickArea,
-                ),
+                child: isDesktop
+                    ? _DesktopHomeHero(
+                        controller: _search,
+                        appState: state,
+                        onArea: _pickArea,
+                      )
+                    : _HomeHeader(
+                        controller: _search,
+                        appState: state,
+                        inset: inset,
+                        onArea: _pickArea,
+                      ),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(inset - 3, 12, inset - 3, 0),
+                padding: EdgeInsets.fromLTRB(padH - 3, isDesktop ? 20 : 12, padH - 3, 0),
                 sliver: SliverToBoxAdapter(
                   child: CategoryFilters(appState: state),
                 ),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(inset, 10, inset, 6),
+                padding: EdgeInsets.fromLTRB(padH, isDesktop ? 18 : 10, padH, isDesktop ? 12 : 6),
                 sliver: SliverToBoxAdapter(
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
                           heading,
-                          style: const TextStyle(
-                            fontSize: 21,
+                          style: TextStyle(
+                            fontSize: isDesktop ? 26 : 21,
                             color: AppColors.primary,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.7,
@@ -133,17 +154,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 )
               else if (results.isEmpty)
                 SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  padding: EdgeInsets.symmetric(horizontal: padH),
                   sliver: const SliverToBoxAdapter(child: EmptyItemsCard()),
                 )
               else
                 SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  padding: EdgeInsets.symmetric(horizontal: padH),
                   sliver: SliverGrid.builder(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 18,
+                      crossAxisSpacing: gap,
+                      mainAxisSpacing: isDesktop ? 24 : 18,
                       mainAxisExtent: photoHeight + 24 + 57 * textScale,
                     ),
                     itemCount: results.length,
@@ -167,9 +188,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  padding: EdgeInsets.fromLTRB(padH, 20, padH, 32),
                   child: Wrap(
                     alignment: WrapAlignment.spaceEvenly,
+                    spacing: 16,
                     children: [
                       TextButton(
                         onPressed: () => state.navigateTab(AppTab.map),
@@ -187,6 +209,205 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _DesktopHomeHero extends StatelessWidget {
+  final TextEditingController controller;
+  final BaantLoState appState;
+  final VoidCallback onArea;
+
+  const _DesktopHomeHero({
+    required this.controller,
+    required this.appState,
+    required this.onArea,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final area = appState.selectedLocationFilter;
+    return Container(
+      width: double.infinity,
+      color: AppColors.primary,
+      child: Stack(
+        children: [
+          Positioned(
+            right: 0,
+            bottom: 0,
+            width: 680,
+            height: 210,
+            child: Opacity(
+              opacity: 0.9,
+              child: const MargallaSkyline(),
+            ),
+          ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ResponsiveBreakpoints.maxPageWidth,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 34, 28, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                const TextSpan(
+                                  text: 'Aaj kya ',
+                                  children: [
+                                    TextSpan(
+                                      text: 'chahiye?',
+                                      style: TextStyle(
+                                        color: AppColors.accent,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                style: const TextStyle(
+                                  fontFamily: 'Fraunces',
+                                  fontSize: 44,
+                                  height: 1.05,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -1.2,
+                                  color: AppColors.cream,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Rent cars, cameras, tools & gear from trusted neighbours across Islamabad & Rawalpindi.',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: AppColors.cream.withValues(alpha: 0.85),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.16),
+                              blurRadius: 20,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: controller,
+                                onChanged: appState.setSearchQuery,
+                                textInputAction: TextInputAction.search,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: 'Search cars, drills, cameras, tents…',
+                                  hintStyle: const TextStyle(
+                                    fontSize: 14,
+                                    color: AppColors.muted,
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    color: AppColors.primary,
+                                    size: 23,
+                                  ),
+                                  suffixIcon: controller.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Clear search',
+                                          onPressed: () {
+                                            controller.clear();
+                                            appState.setSearchQuery('');
+                                          },
+                                          icon: const Icon(Icons.close_rounded, size: 20),
+                                        ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                    horizontal: 16,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 30,
+                              color: AppColors.border,
+                            ),
+                            InkWell(
+                              onTap: onArea,
+                              borderRadius: const BorderRadius.horizontal(
+                                right: Radius.circular(16),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      size: 18,
+                                      color: AppColors.secondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      area == TwinCitiesLocations.allFilterLabel
+                                          ? 'Islamabad & RWP'
+                                          : area,
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color: AppColors.primary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

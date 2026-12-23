@@ -12,6 +12,7 @@ import '../widgets/listing_image.dart';
 import '../widgets/load_error.dart';
 import '../widgets/location_picker.dart';
 import '../widgets/margalla_skyline.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/user_avatar.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -549,7 +550,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
               sliver: SliverToBoxAdapter(
-                child: Column(
+                child: ResponsiveContent(
+                  maxWidth: ResponsiveBreakpoints.maxProfileWidth,
+                  child: Column(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(4),
@@ -747,6 +750,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                     ],
                   ],
+                ),
                 ),
               ),
             ),

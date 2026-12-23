@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// Displays either a network image (`http`/`https`) or a bundled Flutter asset
-/// (`assets/...`), falling back to a crisp Material [fallbackIcon] (preferred)
-/// or [fallbackEmoji] when missing/broken.
+/// (`assets/...`). When offline or if an image fails to load, it renders a
+/// lightweight Material placeholder icon/emoji without caching image bytes.
 class ListingImage extends StatelessWidget {
   final String? source;
   final String fallbackEmoji;
@@ -59,6 +59,10 @@ class ListingImage extends StatelessWidget {
         fit: fit,
         errorBuilder: (_, _, _) => _fallback(),
       );
+    }
+
+    if (!src.startsWith('http://') && !src.startsWith('https://')) {
+      return _fallback();
     }
 
     return Image.network(

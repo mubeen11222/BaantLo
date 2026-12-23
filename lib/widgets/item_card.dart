@@ -71,6 +71,56 @@ class RentalItemCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (item.isPendingSync)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: item.syncStatus == 'conflict' ||
+                                      item.syncStatus == 'failed'
+                                  ? const Color(0xFF8C2620)
+                                  : AppColors.accent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  item.syncStatus == 'conflict' ||
+                                          item.syncStatus == 'failed'
+                                      ? Icons.sync_problem_rounded
+                                      : Icons.cloud_upload_outlined,
+                                  size: 10,
+                                  color: item.syncStatus == 'conflict' ||
+                                          item.syncStatus == 'failed'
+                                      ? Colors.white
+                                      : AppColors.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  item.syncStatus == 'conflict'
+                                      ? 'Conflict'
+                                      : item.syncStatus == 'failed'
+                                          ? 'Retry'
+                                          : 'Pending',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: item.syncStatus == 'conflict' ||
+                                            item.syncStatus == 'failed'
+                                        ? Colors.white
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

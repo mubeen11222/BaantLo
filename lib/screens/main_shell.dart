@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/app_state.dart';
+import '../models/sync_models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/connectivity_banner.dart';
+import '../widgets/desktop_navbar.dart';
 import '../widgets/margalla_skyline.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/whatsapp_sheet.dart';
 import 'add_listing_screen.dart';
 import 'auth_screen.dart';
@@ -228,7 +232,7 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  Widget _buildAppBody() {
+  Widget _buildAppBody({required bool isDesktop}) {
     // Keep the current listing, scroll position and rental dates while signing in.
     return Stack(
       fit: StackFit.expand,
@@ -236,7 +240,7 @@ class _MainShellState extends State<MainShell> {
         Visibility(
           visible: !_showAuth,
           maintainState: true,
-          child: _buildMarketplace(),
+          child: _buildMarketplace(isDesktop: isDesktop),
         ),
         if (_showAuth)
           SafeArea(
@@ -249,15 +253,36 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  Widget _buildMarketplace() {
+  Widget _buildMarketplace({required bool isDesktop}) {
     return Container(
       color: AppColors.background,
       child: Stack(
         children: [
           Column(
             children: [
+              if (isDesktop)
+                DesktopNavbar(
+                  activeTab: _appState.activeTab,
+                  unreadChats: _appState.totalUnreadChats,
+                  isAuthenticated: _appState.isAuthenticated,
+                  userInitials: _appState.currentProfile?.initials,
+                  onSelectTab: _handleSelectTab,
+                ),
+              SafeArea(
+                top: !isDesktop,
+                bottom: false,
+                child: ConnectivityBanner(
+                  status: _appState.syncStatus,
+                  pendingCount: _appState.pendingSyncCount,
+                  errorMessage: _appState.lastSyncError,
+                  onRetry: () => _appState.syncNow(),
+                ),
+              ),
               Expanded(
                 child: SafeArea(
+                  top: !isDesktop &&
+                      _appState.syncStatus == SyncUiStatus.online &&
+                      _appState.pendingSyncCount == 0,
                   bottom: false,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
@@ -269,25 +294,27 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
               ),
-              BaantLoBottomNav(
-                activeTab: _appState.activeTab,
-                unreadChats: _appState.totalUnreadChats,
-                onSelectTab: _handleSelectTab,
-              ),
+              if (!isDesktop)
+                BaantLoBottomNav(
+                  activeTab: _appState.activeTab,
+                  unreadChats: _appState.totalUnreadChats,
+                  onSelectTab: _handleSelectTab,
+                ),
             ],
           ),
 
-          // Raised Center '+' FAB positioned over the bottom nav bar
-          Positioned(
-            bottom: 27 + MediaQuery.of(context).padding.bottom,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: CenterRentOutFab(
-                onTap: () => _handleSelectTab(AppTab.add),
+          // Raised Center '+' FAB positioned over the mobile/tablet bottom nav bar
+          if (!isDesktop)
+            Positioned(
+              bottom: 27 + MediaQuery.of(context).padding.bottom,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: CenterRentOutFab(
+                  onTap: () => _handleSelectTab(AppTab.add),
+                ),
               ),
             ),
-          ),
 
           // WhatsApp Handoff Bottom Sheet
           if (_waSheetData != null)
@@ -370,51 +397,10 @@ class _MainShellState extends State<MainShell> {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth > 520;
-          if (!isDesktop) {
-            return Scaffold(
-              body: _buildAppBody(),
-            );
-          }
-
-          // Responsive centered phone-width container for Chrome desktop & wide screens
-          final maxH = constraints.maxHeight;
-          final verticalPadding = maxH > 720 ? 20.0 : 8.0;
-          final availableH = (maxH - verticalPadding * 2).clamp(320.0, 860.0);
+          final isDesktop = ResponsiveBreakpoints.isDesktop(constraints.maxWidth);
           return Scaffold(
-            backgroundColor: AppColors.outerCanvas,
-            body: Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: verticalPadding,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 440,
-                    maxHeight: availableH,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: AppColors.border,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primaryOpacity(0.12),
-                          blurRadius: 32,
-                          offset: const Offset(0, 14),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _buildAppBody(),
-                  ),
-                ),
-              ),
-            ),
+            backgroundColor: AppColors.background,
+            body: _buildAppBody(isDesktop: isDesktop),
           );
         },
       ),

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import '../data/listing_photos.dart';
+import 'sync_models.dart';
 
 class RentalCategory {
   final String id;
@@ -10,6 +12,20 @@ class RentalCategory {
     required this.name,
     required this.emoji,
   });
+
+  Map<String, dynamic> toLocalMap() => {
+        'id': id,
+        'name': name,
+        'emoji': emoji,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+
+  factory RentalCategory.fromLocalMap(Map<String, dynamic> map) =>
+      RentalCategory(
+        id: map['id']?.toString() ?? '',
+        name: map['name']?.toString() ?? '',
+        emoji: map['emoji']?.toString() ?? '📦',
+      );
 }
 
 class UserProfile {
@@ -55,10 +71,23 @@ class UserProfile {
       createdAt: DateTime.tryParse(map['created_at']?.toString() ?? ''),
     );
   }
+
+  Map<String, dynamic> toLocalMap() => {
+        'id': id,
+        'full_name': fullName,
+        'email': email,
+        'phone': phone,
+        'sector': sector,
+        'avatar_url': avatarUrl,
+        'rating': rating,
+        'created_at': createdAt?.toUtc().toIso8601String(),
+        'cached_at': DateTime.now().toUtc().toIso8601String(),
+      };
 }
 
 class RentalItem {
   final String id;
+  final String? remoteId;
   final String ownerId;
   final String title;
   final String category;
@@ -76,14 +105,21 @@ class RentalItem {
   final String emoji;
   final List<String> imageUrls;
   final bool isAvailable;
+  final bool isDeleted;
+  final bool isFavorite;
   final double mapX;
   final double mapY;
   final double? latitude;
   final double? longitude;
   final bool isMine;
+  final String syncStatus;
+  final DateTime? localUpdatedAt;
+  final DateTime? serverUpdatedAt;
+  final DateTime? createdAt;
 
   const RentalItem({
     required this.id,
+    this.remoteId,
     this.ownerId = '',
     required this.title,
     required this.category,
@@ -101,12 +137,86 @@ class RentalItem {
     required this.emoji,
     this.imageUrls = const [],
     this.isAvailable = true,
+    this.isDeleted = false,
+    this.isFavorite = false,
     required this.mapX,
     required this.mapY,
     this.latitude,
     this.longitude,
     required this.isMine,
+    this.syncStatus = ListingSyncStatus.synced,
+    this.localUpdatedAt,
+    this.serverUpdatedAt,
+    this.createdAt,
   });
+
+  bool get isPendingSync => syncStatus != ListingSyncStatus.synced;
+  bool get isLocalOnly => id.startsWith('local_') && (remoteId == null || remoteId!.isEmpty);
+  String get effectiveServerId => (remoteId != null && remoteId!.isNotEmpty) ? remoteId! : id;
+
+  RentalItem copyWith({
+    String? id,
+    String? remoteId,
+    String? ownerId,
+    String? title,
+    String? category,
+    int? price,
+    String? priceUnit,
+    double? distance,
+    String? sector,
+    double? rating,
+    String? owner,
+    String? whatsapp,
+    String? responseTime,
+    String? condition,
+    String? description,
+    String? emoji,
+    List<String>? imageUrls,
+    bool? isAvailable,
+    bool? isDeleted,
+    bool? isFavorite,
+    double? mapX,
+    double? mapY,
+    double? latitude,
+    double? longitude,
+    bool? isMine,
+    String? syncStatus,
+    DateTime? localUpdatedAt,
+    DateTime? serverUpdatedAt,
+    DateTime? createdAt,
+  }) {
+    return RentalItem(
+      id: id ?? this.id,
+      remoteId: remoteId ?? this.remoteId,
+      ownerId: ownerId ?? this.ownerId,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      price: price ?? this.price,
+      priceUnit: priceUnit ?? this.priceUnit,
+      distance: distance ?? this.distance,
+      sector: sector ?? this.sector,
+      rating: rating ?? this.rating,
+      owner: owner ?? this.owner,
+      whatsapp: whatsapp ?? this.whatsapp,
+      responseTime: responseTime ?? this.responseTime,
+      condition: condition ?? this.condition,
+      description: description ?? this.description,
+      emoji: emoji ?? this.emoji,
+      imageUrls: imageUrls ?? this.imageUrls,
+      isAvailable: isAvailable ?? this.isAvailable,
+      isDeleted: isDeleted ?? this.isDeleted,
+      isFavorite: isFavorite ?? this.isFavorite,
+      mapX: mapX ?? this.mapX,
+      mapY: mapY ?? this.mapY,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      isMine: isMine ?? this.isMine,
+      syncStatus: syncStatus ?? this.syncStatus,
+      localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 
   String get ownerInitials {
     final parts = owner.trim().split(RegExp(r'\s+'));
@@ -157,8 +267,15 @@ class RentalItem {
         ? rawUrls.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
         : <String>[];
 
+    final createdAt = DateTime.tryParse(map['created_at']?.toString() ?? '');
+    final updatedAt = DateTime.tryParse(
+      (map['updated_at'] ?? map['created_at'])?.toString() ?? '',
+    );
+    final id = map['id']?.toString() ?? '';
+
     return RentalItem(
-      id: map['id']?.toString() ?? '',
+      id: id,
+      remoteId: id.isNotEmpty && !id.startsWith('local_') ? id : null,
       ownerId: ownerId,
       title: (map['title'] ?? '').toString(),
       category: (map['category'] ?? 'tools').toString(),
@@ -189,6 +306,95 @@ class RentalItem {
           ? ((map['longitude'] ?? map['lng']) as num).toDouble()
           : double.tryParse((map['longitude'] ?? map['lng'])?.toString() ?? ''),
       isMine: currentUserId != null && currentUserId == ownerId,
+      syncStatus: ListingSyncStatus.synced,
+      localUpdatedAt: updatedAt ?? DateTime.now().toUtc(),
+      serverUpdatedAt: updatedAt,
+      createdAt: createdAt ?? DateTime.now().toUtc(),
+    );
+  }
+
+  Map<String, dynamic> toLocalMap() {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    return {
+      'id': id,
+      'remote_id': remoteId,
+      'owner_id': ownerId,
+      'title': title,
+      'description': description,
+      'category': category,
+      'price': price,
+      'price_unit': priceUnit,
+      'location': sector,
+      'condition': condition,
+      'emoji': emoji,
+      'distance': distance,
+      'rating': rating,
+      'owner_name': owner,
+      'owner_phone': whatsapp,
+      'response_time': responseTime,
+      'image_urls': jsonEncode(imageUrls),
+      'is_available': isAvailable ? 1 : 0,
+      'is_deleted': isDeleted ? 1 : 0,
+      'is_favorite': isFavorite ? 1 : 0,
+      'map_x': mapX,
+      'map_y': mapY,
+      'latitude': latitude,
+      'longitude': longitude,
+      'sync_status': syncStatus,
+      'local_updated_at': (localUpdatedAt ?? DateTime.now().toUtc())
+          .toUtc()
+          .toIso8601String(),
+      'server_updated_at': serverUpdatedAt?.toUtc().toIso8601String(),
+      'created_at': (createdAt?.toUtc().toIso8601String()) ?? nowIso,
+    };
+  }
+
+  factory RentalItem.fromLocalMap(
+    Map<String, dynamic> map, {
+    String? currentUserId,
+  }) {
+    final rawUrls = map['image_urls'];
+    List<String> urls = [];
+    if (rawUrls is String && rawUrls.isNotEmpty) {
+      final decoded = jsonDecode(rawUrls);
+      if (decoded is List) {
+        urls = decoded.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+      }
+    } else if (rawUrls is List) {
+      urls = rawUrls.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    }
+
+    final ownerId = map['owner_id']?.toString() ?? '';
+    return RentalItem(
+      id: map['id']?.toString() ?? '',
+      remoteId: map['remote_id']?.toString(),
+      ownerId: ownerId,
+      title: (map['title'] ?? '').toString(),
+      category: (map['category'] ?? 'tools').toString(),
+      price: (map['price'] as num?)?.round() ?? 0,
+      priceUnit: (map['price_unit'] ?? 'day').toString(),
+      distance: (map['distance'] as num?)?.toDouble() ?? 0.8,
+      sector: (map['location'] ?? map['sector'] ?? 'Islamabad').toString(),
+      rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
+      owner: (map['owner_name'] ?? 'BaantLo Member').toString(),
+      whatsapp: currentUserId == null ? '' : (map['owner_phone'] ?? '').toString(),
+      responseTime: (map['response_time'] ?? '').toString(),
+      condition: (map['condition'] ?? 'Good').toString(),
+      description: (map['description'] ?? '').toString(),
+      emoji: (map['emoji'] ?? '📦').toString(),
+      imageUrls: urls,
+      isAvailable: map['is_available'] == 1 || map['is_available'] == true,
+      isDeleted: map['is_deleted'] == 1 || map['is_deleted'] == true,
+      isFavorite: map['is_favorite'] == 1 || map['is_favorite'] == true,
+      mapX: (map['map_x'] as num?)?.toDouble() ?? 50.0,
+      mapY: (map['map_y'] as num?)?.toDouble() ?? 50.0,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
+      isMine: currentUserId != null && currentUserId == ownerId,
+      syncStatus: (map['sync_status'] ?? ListingSyncStatus.synced).toString(),
+      localUpdatedAt: DateTime.tryParse(map['local_updated_at']?.toString() ?? ''),
+      serverUpdatedAt: DateTime.tryParse(map['server_updated_at']?.toString() ?? ''),
+      createdAt: DateTime.tryParse(map['created_at']?.toString() ?? ''),
     );
   }
 }
@@ -282,6 +488,8 @@ class ChatMessage {
   final String text;
   final String time;
   final bool isRead;
+  final bool isPending;
+  final bool isFailed;
 
   const ChatMessage({
     this.id = '',
@@ -290,6 +498,8 @@ class ChatMessage {
     required this.text,
     required this.time,
     this.isRead = false,
+    this.isPending = false,
+    this.isFailed = false,
   });
 
   factory ChatMessage.fromMap(

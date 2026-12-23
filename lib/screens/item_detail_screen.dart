@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
 import '../widgets/public_profile_sheet.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/whatsapp_sheet.dart';
 
@@ -123,7 +124,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     try {
       final result = await widget.appState.deleteListing(item.id);
       if (!mounted) return;
-      widget.onShowToast(result == 'archived' ? 'Listing archived.' : 'Listing deleted.');
+      final message = switch (result) {
+        'archived' => 'Listing archived.',
+        'deleted_offline' => 'Offline draft deleted.',
+        'queued_offline' => 'Listing removed offline. Will sync when online.',
+        _ => 'Listing deleted.',
+      };
+      widget.onShowToast(message);
     } catch (e) {
       if (!mounted) return;
       widget.onShowToast(SupabaseService.formatError(e));
@@ -173,8 +180,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 20),
-            child: Column(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: ResponsiveContent(
+              maxWidth: 1080,
+              child: Column(
               children: [
                 // Visual Showcase Header
                 Container(
@@ -803,6 +812,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 ),
               ],
             ),
+            ),
           ),
         ),
 
@@ -813,7 +823,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             color: AppColors.surface,
             border: Border(top: BorderSide(color: AppColors.border)),
           ),
-          child: item.isMine
+          child: ResponsiveContent(
+            maxWidth: 1080,
+            child: item.isMine
               ? Row(
                   children: [
                     Expanded(
@@ -918,6 +930,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ),
                   ],
                 ),
+          ),
         ),
       ],
     );

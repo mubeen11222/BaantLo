@@ -1,17 +1,22 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../models/rental_models.dart';
+import '../models/sync_models.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
 import '../services/chat_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/device_location_service.dart';
 import '../services/geocoding_service.dart';
 import '../services/listing_service.dart';
+import '../services/local_database.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
+import '../services/sync_service.dart';
 import '../widgets/location_picker.dart';
 import 'listing_photos.dart';
 import 'location_coordinates.dart';
@@ -44,16 +49,24 @@ class BaantLoState extends ChangeNotifier {
   ];
 
   final AuthService _authService = AuthService();
-  final ListingService _listingService = ListingService();
-  final StorageService _storageService = StorageService();
+  final ListingService _listingService;
+  final StorageService _storageService;
   final BookingService _bookingService = BookingService();
   final ChatService _chatService;
   final DeviceLocationService _deviceLocationService;
   final GeocodingService _geocodingService;
+  final LocalDatabase _db;
+  final ConnectivityService _connectivity;
+  late final SyncService _syncService;
+  static const _uuid = Uuid();
+
   int _threadGeneration = 0;
   String? threadError;
 
   StreamSubscription<AuthState>? _authSub;
+  StreamSubscription<bool>? _onlineSub;
+  StreamSubscription<void>? _restoredSub;
+  Timer? _syncBannerTimer;
   RealtimeChannel? _activeChatChannel;
   final Map<String, Future<void>> _pendingReadUpdates = {};
   final Set<String> _sessionReadChatIds = {};
@@ -63,6 +76,15 @@ class BaantLoState extends ChangeNotifier {
   LatLng? _liveGpsPoint;
   String? _liveGpsLabel;
   bool isLocatingUser = false;
+
+  bool isOnline = true;
+  SyncUiStatus syncStatus = SyncUiStatus.online;
+  int pendingSyncCount = 0;
+  String? lastSyncError;
+  bool _dbReady = false;
+  bool hasMoreItems = true;
+  bool isLoadingMoreItems = false;
+  static const int pageSize = 20;
 
   List<RentalItem> _items = [];
   List<RentalItem> _myListings = [];
@@ -105,13 +127,32 @@ class BaantLoState extends ChangeNotifier {
     ChatService? chatService,
     DeviceLocationService? deviceLocationService,
     GeocodingService? geocodingService,
+    ListingService? listingService,
+    StorageService? storageService,
+    LocalDatabase? localDatabase,
+    ConnectivityService? connectivityService,
+    SyncService? syncService,
   })  : _chatService = chatService ?? ChatService(),
         _deviceLocationService =
             deviceLocationService ?? const DeviceLocationService(),
-        _geocodingService = geocodingService ?? GeocodingService() {
+        _geocodingService = geocodingService ?? GeocodingService(),
+        _listingService = listingService ?? ListingService(),
+        _storageService = storageService ?? StorageService(),
+        _db = localDatabase ?? LocalDatabase.instance,
+        _connectivity = connectivityService ?? ConnectivityService() {
+    _syncService = syncService ??
+        SyncService(
+          db: _db,
+          listingService: _listingService,
+          authService: _authService,
+          chatService: _chatService,
+          connectivity: _connectivity,
+        );
+
     _authSub = _authService.authStateChanges.listen((state) {
       if (state.session != null) {
         refreshAll();
+        unawaited(syncNow());
       } else {
         if (screen == AppScreen.add ||
             screen == AppScreen.chat ||
@@ -133,7 +174,110 @@ class BaantLoState extends ChangeNotifier {
         notifyListeners();
       }
     });
+
+    _onlineSub = _connectivity.onStatusChanged.listen((online) {
+      isOnline = online;
+      if (!online) {
+        _syncBannerTimer?.cancel();
+        syncStatus = SyncUiStatus.offline;
+      } else if (syncStatus == SyncUiStatus.offline) {
+        syncStatus = SyncUiStatus.online;
+      }
+      notifyListeners();
+    });
+
+    _restoredSub = _connectivity.onConnectionRestored.listen((_) {
+      unawaited(syncNow());
+    });
+
+    unawaited(_initOfflineLayer());
     refreshAll();
+  }
+
+  Future<void> _initOfflineLayer() async {
+    try {
+      await _db.init();
+      _dbReady = true;
+      await _refreshPendingCount();
+    } catch (_) {
+      _dbReady = false;
+    }
+    try {
+      await _connectivity.start();
+      isOnline = _connectivity.isOnline;
+      if (!isOnline) {
+        syncStatus = SyncUiStatus.offline;
+        notifyListeners();
+      } else if (pendingSyncCount > 0 && isAuthenticated) {
+        unawaited(syncNow());
+      }
+    } catch (_) {
+      // Ignore connectivity plugin issues in headless widget tests.
+    }
+  }
+
+  Future<void> _refreshPendingCount() async {
+    if (!_dbReady) return;
+    try {
+      pendingSyncCount = await _db.getPendingChangeCount(currentUserId);
+    } catch (_) {}
+  }
+
+  Future<SyncSummary> syncNow() async {
+    if (!_dbReady) return const SyncSummary();
+
+    _syncBannerTimer?.cancel();
+    syncStatus = SyncUiStatus.syncing;
+    lastSyncError = null;
+    notifyListeners();
+
+    final summary = await _syncService.syncAll();
+    await _refreshPendingCount();
+
+    final onlineNow = _connectivity.isOnline;
+    isOnline = onlineNow;
+
+    if (!onlineNow) {
+      syncStatus = SyncUiStatus.offline;
+      lastSyncError = summary.lastError;
+    } else if (summary.hasErrors) {
+      syncStatus = SyncUiStatus.failed;
+      lastSyncError = summary.lastError;
+    } else {
+      lastSyncError = null;
+      if (summary.syncedCount > 0) {
+        syncStatus = SyncUiStatus.completed;
+        _syncBannerTimer = Timer(const Duration(seconds: 3), () {
+          if (syncStatus == SyncUiStatus.completed) {
+            syncStatus = isOnline ? SyncUiStatus.online : SyncUiStatus.offline;
+            notifyListeners();
+          }
+        });
+      } else {
+        syncStatus = SyncUiStatus.online;
+      }
+    }
+
+    await _reloadListingsFromCache();
+    // Refresh open chat thread if online and synced messages changed.
+    final activeId = activeChatId;
+    if (onlineNow && activeId != null && screen == AppScreen.chatThread) {
+      await _refreshActiveThreadMessages(activeId);
+    }
+    notifyListeners();
+    return summary;
+  }
+
+  Future<void> _reloadListingsFromCache() async {
+    if (!_dbReady) return;
+    try {
+      final uid = currentUserId;
+      _items = await _db.getAvailableListings(currentUserId: uid);
+      if (uid != null) {
+        _myListings = await _db.getMyListings(uid);
+      }
+      if (selectedMapItemOrNull == null) selectedMapPinId = '';
+    } catch (_) {}
   }
 
   @override
@@ -143,7 +287,11 @@ class BaantLoState extends ChangeNotifier {
     _bookingsRequest++;
     _chatsRequest++;
     _profileRequest++;
+    _syncBannerTimer?.cancel();
     _authSub?.cancel();
+    _onlineSub?.cancel();
+    _restoredSub?.cancel();
+    _connectivity.dispose();
     _unsubscribeActiveChat();
     _geocodingService.dispose();
     super.dispose();
@@ -177,26 +325,104 @@ class BaantLoState extends ChangeNotifier {
 
   Future<void> loadItems() async {
     final request = ++_itemsRequest;
+    final uid = currentUserId;
     isLoadingItems = true;
     itemsError = null;
     notifyListeners();
+
+    // 1. Cache-first: show SQLite listings immediately so the UI is usable offline.
+    var loadedFromCache = false;
     try {
-      final items = await _listingService.fetchAvailableItems();
+      await _db.init();
+      _dbReady = true;
+      final cached = await _db.getAvailableListings(currentUserId: uid);
+      if (request == _itemsRequest && cached.isNotEmpty) {
+        _items = cached;
+        loadedFromCache = true;
+        if (selectedMapItemOrNull == null) selectedMapPinId = '';
+        notifyListeners();
+      }
+    } catch (_) {
+      // Proceed to network if local DB is unavailable (e.g. headless widget test).
+    }
+
+    // 2. Refresh from Supabase when internet is available (first page only).
+    try {
+      final serverItems = await _listingService.fetchAvailableItems(
+        limit: pageSize,
+        offset: 0,
+      );
       if (request != _itemsRequest) return;
-      _items = items;
-      for (final item in items) {
+      hasMoreItems = serverItems.length >= pageSize;
+      if (_dbReady) {
+        await _db.mergeServerListings(serverItems, ownerId: uid);
+        _items = await _db.getAvailableListings(
+          currentUserId: uid,
+          limit: pageSize,
+        );
+      } else {
+        _items = serverItems;
+      }
+      for (final item in _items) {
         if (item.latitude == null || item.longitude == null) {
           _ensureSectorGeocoded(item.sector);
         }
       }
+      isOnline = true;
+      if (syncStatus == SyncUiStatus.offline) {
+        syncStatus = SyncUiStatus.online;
+      }
       if (selectedMapItemOrNull == null) selectedMapPinId = '';
     } catch (e) {
-      if (request == _itemsRequest) itemsError = SupabaseService.formatError(e);
+      if (request == _itemsRequest) {
+        if (loadedFromCache || _items.isNotEmpty) {
+          // Keep cached listings visible cleanly instead of showing a blocking error.
+          itemsError = null;
+          isOnline = false;
+          syncStatus = SyncUiStatus.offline;
+        } else {
+          itemsError = SupabaseService.formatError(e);
+        }
+      }
     } finally {
       if (request == _itemsRequest) {
         isLoadingItems = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> loadMoreItems() async {
+    if (isLoadingMoreItems || isLoadingItems || !hasMoreItems || !isOnline) {
+      return;
+    }
+    final uid = currentUserId;
+    isLoadingMoreItems = true;
+    notifyListeners();
+    try {
+      final nextPage = await _listingService.fetchAvailableItems(
+        limit: pageSize,
+        offset: _items.length,
+      );
+      hasMoreItems = nextPage.length >= pageSize;
+      if (_dbReady) {
+        await _db.mergeServerListings(nextPage, ownerId: uid);
+        _items = await _db.getAvailableListings(
+          currentUserId: uid,
+          limit: _items.length + nextPage.length,
+        );
+      } else {
+        final existingIds = _items.map((e) => e.id).toSet();
+        _items = [
+          ..._items,
+          ...nextPage.where((e) => !existingIds.contains(e.id)),
+        ];
+      }
+    } catch (_) {
+      // Keep already-loaded listings intact if pagination fails.
+    } finally {
+      isLoadingMoreItems = false;
+      notifyListeners();
     }
   }
 
@@ -208,14 +434,43 @@ class BaantLoState extends ChangeNotifier {
     isLoadingProfile = true;
     profileError = null;
     notifyListeners();
+
+    // Cache-first profile display
+    var hasPendingProfileEdit = false;
+    try {
+      if (_dbReady) {
+        final cached = await _db.getProfile(uid);
+        hasPendingProfileEdit =
+            (await _db.getProfileSyncStatus(uid)) == ProfileSyncStatus.pendingUpdate;
+        if (current() && cached != null) {
+          _currentProfile = cached;
+          notifyListeners();
+        }
+      }
+    } catch (_) {}
+
+    // Preserve local offline profile edits until they are synced.
+    if (hasPendingProfileEdit) {
+      if (current()) {
+        isLoadingProfile = false;
+        notifyListeners();
+      }
+      return;
+    }
+
     try {
       final result = await _authService.fetchCurrentProfile();
       if (current()) {
         _currentProfile = result;
         _ensureSectorGeocoded(result?.sector);
+        if (result != null && _dbReady) {
+          await _db.saveProfile(result, syncStatus: ProfileSyncStatus.synced);
+        }
       }
     } catch (e) {
-      if (current()) profileError = SupabaseService.formatError(e);
+      if (current() && _currentProfile == null) {
+        profileError = SupabaseService.formatError(e);
+      }
     } finally {
       if (current()) {
         isLoadingProfile = false;
@@ -232,18 +487,42 @@ class BaantLoState extends ChangeNotifier {
     isLoadingListings = true;
     listingsError = null;
     notifyListeners();
+
+    // Cache-first: immediately show locally saved + pending offline listings.
+    var loadedFromCache = false;
+    try {
+      await _db.init();
+      _dbReady = true;
+      final cached = await _db.getMyListings(uid);
+      if (current() && cached.isNotEmpty) {
+        _myListings = cached;
+        loadedFromCache = true;
+        notifyListeners();
+      }
+    } catch (_) {}
+
     try {
       final result = await _listingService.fetchMyListings(uid);
       if (current()) {
-        _myListings = result;
-        for (final item in result) {
-          if (item.latitude == null || item.longitude == null) {
-            _ensureSectorGeocoded(item.sector);
-          }
+        if (_dbReady) {
+          await _db.mergeServerListings(
+            result,
+            isOwnerSubset: true,
+            ownerId: uid,
+          );
+          _myListings = await _db.getMyListings(uid);
+        } else {
+          _myListings = result;
         }
       }
     } catch (e) {
-      if (current()) listingsError = SupabaseService.formatError(e);
+      if (current()) {
+        if (loadedFromCache || _myListings.isNotEmpty) {
+          listingsError = null;
+        } else {
+          listingsError = SupabaseService.formatError(e);
+        }
+      }
     } finally {
       if (current()) {
         isLoadingListings = false;
@@ -341,19 +620,97 @@ class BaantLoState extends ChangeNotifier {
     String? avatarUrl,
     bool clearAvatar = false,
   }) async {
+    final uid = currentUserId;
+    if (uid == null) {
+      throw const AuthException('You must be logged in to update your profile.');
+    }
+
+    final resolvedSector = (sector != null && sector.trim().isNotEmpty)
+        ? sector.trim()
+        : (_currentProfile?.sector ?? 'F-9, Islamabad');
+    final optimisticAvatar =
+        clearAvatar ? null : (avatarUrl ?? _currentProfile?.avatarUrl);
+
+    final online = _connectivity.isOnline;
+    if (!online) {
+      // Offline: save non-sensitive text fields locally and queue for sync.
+      if (avatarFile != null) {
+        throw Exception('Uploading a new profile photo requires an internet connection.');
+      }
+      final updatedLocal = UserProfile(
+        id: uid,
+        fullName: fullName.trim(),
+        email: _currentProfile?.email ?? '',
+        phone: phone.trim(),
+        sector: resolvedSector,
+        avatarUrl: optimisticAvatar,
+        rating: _currentProfile?.rating ?? 5.0,
+        createdAt: _currentProfile?.createdAt,
+      );
+      _currentProfile = updatedLocal;
+      if (_dbReady) {
+        await _db.saveProfile(
+          updatedLocal,
+          syncStatus: ProfileSyncStatus.pendingUpdate,
+        );
+        await _refreshPendingCount();
+      }
+      syncStatus = SyncUiStatus.offline;
+      notifyListeners();
+      return;
+    }
+
     String? resolvedAvatarUrl = avatarUrl;
     if (avatarFile != null) {
       resolvedAvatarUrl = await _storageService.uploadAvatarImage(avatarFile);
     }
-    _currentProfile = await _authService.updateProfile(
-      fullName: fullName,
-      phone: phone,
-      sector: sector,
-      avatarUrl: resolvedAvatarUrl,
-      clearAvatar: clearAvatar,
+    try {
+      final updated = await _authService.updateProfile(
+        fullName: fullName,
+        phone: phone,
+        sector: sector,
+        avatarUrl: resolvedAvatarUrl,
+        clearAvatar: clearAvatar,
+      );
+      _currentProfile = updated;
+      _ensureSectorGeocoded(updated.sector);
+      if (_dbReady) {
+        await _db.saveProfile(updated, syncStatus: ProfileSyncStatus.synced);
+        await _refreshPendingCount();
+      }
+      notifyListeners();
+    } catch (e) {
+      // Network error during text edit: save locally as pending update.
+      if (avatarFile != null) rethrow;
+      final fallbackLocal = UserProfile(
+        id: uid,
+        fullName: fullName.trim(),
+        email: _currentProfile?.email ?? '',
+        phone: phone.trim(),
+        sector: resolvedSector,
+        avatarUrl: optimisticAvatar,
+        rating: _currentProfile?.rating ?? 5.0,
+        createdAt: _currentProfile?.createdAt,
+      );
+      _currentProfile = fallbackLocal;
+      if (_dbReady) {
+        await _db.saveProfile(
+          fallbackLocal,
+          syncStatus: ProfileSyncStatus.pendingUpdate,
+        );
+        await _refreshPendingCount();
+      }
+      isOnline = false;
+      syncStatus = SyncUiStatus.offline;
+      notifyListeners();
+    }
+  }
+
+  RentalCategory getCategoryMeta(String catId) {
+    return categories.firstWhere(
+      (c) => c.id == catId,
+      orElse: () => categories.first,
     );
-    _ensureSectorGeocoded(_currentProfile?.sector);
-    notifyListeners();
   }
 
   LatLng? _lookupCachedOrLocalSector(String? rawSector) {
@@ -394,12 +751,6 @@ class BaantLoState extends ChangeNotifier {
 
   bool get isUsingLiveGps => _liveGpsPoint != null;
 
-  /// Explicit user location for map pin display & distance calculations:
-  /// 1. Live GPS (when user granted browser/device location)
-  /// 2. Explicitly selected location filter area
-  /// 3. Signed-in user's profile sector (local lookup or Nominatim geocoded)
-  /// Returns `null` for guests who have not shared GPS or picked an area,
-  /// so the map never displays a fake dot inside F-9 Park.
   LatLng? get userLocationPoint {
     if (_liveGpsPoint != null) return _liveGpsPoint;
 
@@ -458,13 +809,6 @@ class BaantLoState extends ChangeNotifier {
       isLocatingUser = false;
       notifyListeners();
     }
-  }
-
-  RentalCategory getCategoryMeta(String catId) {
-    return categories.firstWhere(
-      (c) => c.id == catId,
-      orElse: () => categories.first,
-    );
   }
 
   LatLng get referenceCenter =>
@@ -661,7 +1005,12 @@ class BaantLoState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveListing({
+  /// Saves a listing lightweight offline-first (text fields only — NO offline
+  /// image caching). When online, images upload normally to Supabase Storage.
+  /// When offline, text fields are saved to SQLite as pending and synced later.
+  ///
+  /// Returns `true` if saved offline/pending sync, `false` if synced live.
+  Future<bool> saveListing({
     String? existingItemId,
     required String title,
     required String category,
@@ -675,12 +1024,14 @@ class BaantLoState extends ChangeNotifier {
     double? latitude,
     double? longitude,
   }) async {
-    final uploadedUrls = newImages.isNotEmpty
-        ? await _storageService.uploadListingImages(newImages)
-        : <String>[];
-    final allUrls = [...ownerPhotos(existingImageUrls), ...uploadedUrls];
+    final uid = currentUserId;
+    if (uid == null) {
+      throw const AuthException('Please sign in to publish a listing.');
+    }
+
     final catMeta = getCategoryMeta(category);
-    final resolvedSector = sector.trim().isEmpty ? 'F-9, Islamabad' : sector.trim();
+    final resolvedSector =
+        sector.trim().isEmpty ? 'F-9, Islamabad' : sector.trim();
     final point = LocationCoordinates.resolveForItem(
       latitude: latitude,
       longitude: longitude,
@@ -688,56 +1039,195 @@ class BaantLoState extends ChangeNotifier {
       applySpread: false,
     );
     final legacy = LocationCoordinates.toLegacyPercent(point);
+    final resolvedDesc = description.trim().isEmpty
+        ? 'Available for local pickup in $resolvedSector.'
+        : description.trim();
 
-    if (existingItemId != null) {
-      await _listingService.updateListing(
-        itemId: existingItemId,
-        title: title,
-        description: description,
-        category: category,
-        price: price,
-        location: resolvedSector,
-        isAvailable: isAvailable,
-        condition: condition,
-        imageUrls: allUrls,
-        mapX: legacy.mapX,
-        mapY: legacy.mapY,
-        latitude: point.latitude,
-        longitude: point.longitude,
-      );
-      editingItem = null;
-    } else {
-      await _listingService.createListing(
-        title: title,
-        description: description.isEmpty
-            ? 'Available for local pickup in $resolvedSector.'
-            : description,
-        category: category,
-        price: price,
-        location: resolvedSector,
-        imageUrls: allUrls,
-        condition: condition,
-        emoji: catMeta.emoji,
-        mapX: legacy.mapX,
-        mapY: legacy.mapY,
-        latitude: point.latitude,
-        longitude: point.longitude,
-      );
+    if (!_dbReady) {
+      try {
+        await _db.init();
+        _dbReady = true;
+      } catch (_) {
+        _dbReady = false;
+      }
     }
 
-    await Future.wait([loadItems(), loadMyListings()]);
+    if (!_dbReady) {
+      // No local DB available: perform normal online Supabase request directly.
+      List<String> onlineUrls = ownerPhotos(existingImageUrls)
+          .where((u) => u.startsWith('http://') || u.startsWith('https://'))
+          .toList();
+      if (newImages.isNotEmpty) {
+        final uploaded = await _storageService.uploadListingImages(newImages);
+        onlineUrls = [...onlineUrls, ...uploaded];
+      }
+      if (existingItemId != null) {
+        await _listingService.updateListing(
+          itemId: existingItemId,
+          title: title,
+          description: resolvedDesc,
+          category: category,
+          price: price,
+          location: resolvedSector,
+          isAvailable: isAvailable,
+          condition: condition,
+          imageUrls: onlineUrls,
+          mapX: legacy.mapX,
+          mapY: legacy.mapY,
+          latitude: point.latitude,
+          longitude: point.longitude,
+        );
+        editingItem = null;
+      } else {
+        await _listingService.createListing(
+          title: title,
+          description: resolvedDesc,
+          category: category,
+          price: price,
+          location: resolvedSector,
+          imageUrls: onlineUrls,
+          condition: condition,
+          emoji: catMeta.emoji,
+          mapX: legacy.mapX,
+          mapY: legacy.mapY,
+          latitude: point.latitude,
+          longitude: point.longitude,
+        );
+      }
+      await Future.wait([loadItems(), loadMyListings()]);
+      activeTab = AppTab.home;
+      screen = AppScreen.home;
+      notifyListeners();
+      return false;
+    }
+
+    final online = await _connectivity.checkNow().catchError((_) => false);
+    isOnline = online;
+
+    // Upload images only when online (never cache image bytes locally).
+    List<String> onlineUrls = ownerPhotos(existingImageUrls)
+        .where((u) => u.startsWith('http://') || u.startsWith('https://'))
+        .toList();
+    if (online && newImages.isNotEmpty) {
+      final uploaded = await _storageService.uploadListingImages(newImages);
+      onlineUrls = [...onlineUrls, ...uploaded];
+    }
+
+    final now = DateTime.now().toUtc();
+    final isEditing = existingItemId != null;
+    final listingId = existingItemId ?? 'local_${_uuid.v4()}';
+    final existingLocal = isEditing
+        ? await _db.getListingById(existingItemId, currentUserId: uid)
+        : null;
+
+    final nextSyncStatus = (existingLocal != null && existingLocal.isLocalOnly)
+        ? ListingSyncStatus.pendingCreate
+        : (isEditing
+            ? ListingSyncStatus.pendingUpdate
+            : ListingSyncStatus.pendingCreate);
+
+    final localItem = RentalItem(
+      id: listingId,
+      remoteId: existingLocal?.remoteId,
+      ownerId: uid,
+      title: title.trim(),
+      category: category,
+      price: price,
+      priceUnit: existingLocal?.priceUnit ?? 'day',
+      distance: existingLocal?.distance ?? 0.5,
+      sector: resolvedSector,
+      rating: existingLocal?.rating ?? 5.0,
+      owner: existingLocal?.owner ??
+          _currentProfile?.fullName ??
+          'BaantLo Member',
+      whatsapp: existingLocal?.whatsapp ?? _currentProfile?.phone ?? '',
+      responseTime: existingLocal?.responseTime ?? '',
+      condition: condition,
+      description: resolvedDesc,
+      emoji: existingLocal?.emoji ?? catMeta.emoji,
+      imageUrls: onlineUrls,
+      isAvailable: isEditing ? isAvailable : true,
+      isDeleted: false,
+      mapX: legacy.mapX,
+      mapY: legacy.mapY,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      isMine: true,
+      syncStatus: nextSyncStatus,
+      localUpdatedAt: now,
+      serverUpdatedAt: existingLocal?.serverUpdatedAt,
+      createdAt: existingLocal?.createdAt ?? now,
+    );
+
+    await _db.upsertListing(localItem);
+    if (isEditing) editingItem = null;
+    await _reloadListingsFromCache();
+    await _refreshPendingCount();
     activeTab = AppTab.home;
     screen = AppScreen.home;
     notifyListeners();
+
+    if (!online) {
+      syncStatus = SyncUiStatus.offline;
+      notifyListeners();
+      return true;
+    }
+
+    final summary = await syncNow();
+    return summary.hasErrors || !isOnline || pendingSyncCount > 0;
   }
 
   Future<String> deleteListing(String itemId) async {
-    final result = await _listingService.deleteListing(itemId);
-    await Future.wait([loadItems(), loadMyListings()]);
+    if (!_dbReady) {
+      final result = await _listingService.deleteListing(itemId);
+      await Future.wait([loadItems(), loadMyListings()]);
+      if (screen == AppScreen.detail && selectedItemId == itemId) {
+        goBack();
+      }
+      return result;
+    }
+
+    final uid = currentUserId;
+    final local = await _db.getListingById(itemId, currentUserId: uid);
+    if (local != null && local.isLocalOnly) {
+      await _db.deleteListingRow(local.id);
+      await _reloadListingsFromCache();
+      await _refreshPendingCount();
+      if (screen == AppScreen.detail && selectedItemId == itemId) {
+        goBack();
+      }
+      notifyListeners();
+      return 'deleted_offline';
+    }
+
+    if (local != null) {
+      await _db.upsertListing(
+        local.copyWith(
+          isDeleted: true,
+          isAvailable: false,
+          syncStatus: ListingSyncStatus.pendingDelete,
+          localUpdatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    }
+
+    await _reloadListingsFromCache();
+    await _refreshPendingCount();
     if (screen == AppScreen.detail && selectedItemId == itemId) {
       goBack();
     }
-    return result;
+    notifyListeners();
+
+    final online = await _connectivity.checkNow().catchError((_) => false);
+    if (!online) {
+      isOnline = false;
+      syncStatus = SyncUiStatus.offline;
+      notifyListeners();
+      return 'queued_offline';
+    }
+
+    final summary = await syncNow();
+    return summary.hasErrors ? 'queued_offline' : 'deleted';
   }
 
   Future<BookingRecord> createBooking({
@@ -772,9 +1262,6 @@ class BaantLoState extends ChangeNotifier {
       status: status,
     );
 
-    // Keep listing visibility synced with active rentals:
-    // - Accepting a request hides the item from Home/Map while rented out.
-    // - Marking completed restores availability (if no other accepted booking exists).
     final uid = currentUserId;
     if (uid != null && updated.ownerId == uid) {
       if (status == 'accepted') {
@@ -868,9 +1355,11 @@ class BaantLoState extends ChangeNotifier {
     try {
       final messages = await _chatService.fetchMessages(chatId);
       if (!visible()) return;
-      activeChatOrNull!.messages
+      final thread = activeChatOrNull!;
+      thread.messages
         ..clear()
         ..addAll(messages);
+      await _appendPendingMessagesToThread(thread);
       notifyListeners();
       if (!visible()) return;
       _activeChatChannel = _chatService.subscribeToMessages(
@@ -889,30 +1378,110 @@ class BaantLoState extends ChangeNotifier {
       await markRead();
     } catch (e) {
       if (!visible()) return;
-      threadError = SupabaseService.formatError(e);
+      final thread = activeChatOrNull!;
+      await _appendPendingMessagesToThread(thread);
+      if (thread.messages.isEmpty) {
+        threadError = SupabaseService.formatError(e);
+      }
       notifyListeners();
+    }
+  }
+
+  Future<void> _refreshActiveThreadMessages(String chatId) async {
+    final thread = activeChatOrNull;
+    if (thread == null || thread.id != chatId) return;
+    try {
+      final messages = await _chatService.fetchMessages(chatId);
+      thread.messages
+        ..clear()
+        ..addAll(messages);
+      await _appendPendingMessagesToThread(thread);
+    } catch (_) {}
+  }
+
+  Future<void> _appendPendingMessagesToThread(ChatThread thread) async {
+    if (!_dbReady) return;
+    final uid = currentUserId ?? '';
+    final pending = await _db.getPendingMessages(chatId: thread.id);
+    for (final p in pending) {
+      if (thread.messages.any((m) => m.id == p.id)) continue;
+      thread.messages.add(
+        ChatMessage(
+          id: p.id,
+          senderId: p.senderId.isNotEmpty ? p.senderId : uid,
+          isMe: true,
+          text: p.content,
+          time: formatTimeShort(p.createdAt.toLocal()),
+          isRead: false,
+          isPending: p.status == MessageSyncStatus.pending,
+          isFailed: p.status == MessageSyncStatus.failed,
+        ),
+      );
     }
   }
 
   Future<void> sendChatMessage(String rawText) async {
     final text = rawText.trim();
     final chatId = activeChatId;
+    final uid = currentUserId ?? '';
     if (text.isEmpty || chatId == null) return;
 
-    final sent = await _chatService.sendMessage(
-      chatId: chatId,
-      content: text,
-    );
     final idx = _chats.indexWhere((c) => c.id == chatId);
-    if (idx != -1) {
-      final exists = _chats[idx].messages.any((m) => m.id == sent.id);
-      if (!exists) {
-        _chats[idx].messages.add(sent);
+    final now = DateTime.now().toUtc();
+    final clientId = 'pending_${_uuid.v4()}';
+
+    // Try sending directly if online; otherwise queue in SQLite.
+    if (isOnline) {
+      try {
+        final sent = await _chatService.sendMessage(
+          chatId: chatId,
+          content: text,
+        );
+        if (idx != -1) {
+          if (!_chats[idx].messages.any((m) => m.id == sent.id)) {
+            _chats[idx].messages.add(sent);
+          }
+          _chats[idx].lastMessage = sent.text;
+          _chats[idx].time = sent.time;
+          notifyListeners();
+        }
+        return;
+      } catch (_) {
+        // Fall through and store offline so the user's message is never lost.
       }
-      _chats[idx].lastMessage = sent.text;
-      _chats[idx].time = sent.time;
-      notifyListeners();
     }
+
+    if (_dbReady) {
+      await _db.enqueueMessage(
+        PendingChatMessage(
+          id: clientId,
+          chatId: chatId,
+          senderId: uid,
+          content: text,
+          status: MessageSyncStatus.pending,
+          createdAt: now,
+        ),
+      );
+      await _refreshPendingCount();
+    }
+
+    if (idx != -1) {
+      _chats[idx].messages.add(
+        ChatMessage(
+          id: clientId,
+          senderId: uid,
+          isMe: true,
+          text: text,
+          time: formatTimeShort(now.toLocal()),
+          isPending: true,
+        ),
+      );
+      _chats[idx].lastMessage = text;
+      _chats[idx].time = formatTimeShort(now.toLocal());
+    }
+    syncStatus = SyncUiStatus.offline;
+    isOnline = false;
+    notifyListeners();
   }
 
   void _unsubscribeActiveChat() {

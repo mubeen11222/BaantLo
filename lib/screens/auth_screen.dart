@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class AuthScreen extends StatefulWidget {
   final VoidCallback? onAuthSuccess;
@@ -91,7 +92,11 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          child: Column(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: ResponsiveBreakpoints.maxAuthWidth,
+            ),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Image.asset(
@@ -362,6 +367,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ],
             ],
+          ),
           ),
         ),
       ),

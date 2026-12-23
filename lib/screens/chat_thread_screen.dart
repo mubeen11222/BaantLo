@@ -6,6 +6,7 @@ import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
 import '../widgets/load_error.dart';
 import '../widgets/public_profile_sheet.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/whatsapp_sheet.dart';
 
@@ -135,7 +136,21 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
     return Container(
       color: AppColors.background,
-      child: Column(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: ResponsiveBreakpoints.maxChatWidth,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              border: ResponsiveBreakpoints.isMobileContext(context)
+                  ? null
+                  : const Border.symmetric(
+                      vertical: BorderSide(color: AppColors.border),
+                    ),
+            ),
+            child: Column(
         children: [
           // Header with Clickable Person Profile + WhatsApp Button
           Container(
@@ -323,14 +338,31 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text(
-                                  msg.time,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    color: msg.isMe
-                                        ? Colors.white.withValues(alpha: 0.65)
-                                        : AppColors.primaryOpacity(0.45),
-                                  ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      msg.time,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        color: msg.isMe
+                                            ? Colors.white.withValues(alpha: 0.65)
+                                            : AppColors.primaryOpacity(0.45),
+                                      ),
+                                    ),
+                                    if (msg.isMe && (msg.isPending || msg.isFailed)) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        msg.isFailed
+                                            ? Icons.error_outline_rounded
+                                            : Icons.schedule_rounded,
+                                        size: 11,
+                                        color: msg.isFailed
+                                            ? const Color(0xFFFFB4AB)
+                                            : AppColors.accent,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ],
                             ),
@@ -429,6 +461,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ),
           ),
         ],
+      ),
+      ),
+      ),
       ),
     );
   }

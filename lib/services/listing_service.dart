@@ -24,9 +24,13 @@ class ListingService {
         e.code == '42703';
   }
 
-  Future<List<RentalItem>> fetchAvailableItems() async {
+  Future<List<RentalItem>> fetchAvailableItems({
+    int limit = 20,
+    int offset = 0,
+  }) async {
     final uid = SupabaseService.currentUserId;
     final selects = uid == null ? _guestItemSelects : _authedItemSelects;
+    final rangeEnd = offset + limit - 1;
     dynamic rows;
     for (var i = 0; i < selects.length; i++) {
       try {
@@ -34,7 +38,8 @@ class ListingService {
             .from('items')
             .select(selects[i])
             .eq('is_available', true)
-            .order('created_at', ascending: false);
+            .order('created_at', ascending: false)
+            .range(offset, rangeEnd);
         break;
       } on PostgrestException catch (e) {
         if (!_isSelectFallbackError(e) || i == selects.length - 1) rethrow;
