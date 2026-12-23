@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -111,7 +112,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Upload from Gallery / Camera actions
               Row(
                 children: [
                   Expanded(
@@ -506,101 +506,519 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final pendingRequestsCount =
         incomingRequests.where((b) => b.status == 'pending').length;
 
-    return RefreshIndicator(
-      onRefresh: _refreshProfileSection,
-      color: AppColors.primary,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 40),
-        child: Column(
-          children: [
-            // Profile Header Card with Margalla backdrop
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(26),
+    // SizedBox.expand + CustomScrollView ensures the profile hero is always
+    // anchored flush at the top (never vertically centered inside AnimatedSwitcher).
+    return SizedBox.expand(
+      child: RefreshIndicator(
+        onRefresh: _refreshProfileSection,
+        color: AppColors.primary,
+        child: CustomScrollView(
+          key: const PageStorageKey('profile_scroll'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            // Signature BaantLo Hero Header + Blended Margalla Skyline + Overlapping Stats Card
+            SliverToBoxAdapter(
+              child: _ProfileHeroSection(
+                profile: profile,
+                pendingAvatarBytes: _pendingAvatarBytes,
+                isUploadingAvatar: _isUploadingAvatar,
+                listingsCountLabel:
+                    listingUnavailable ? '–' : '${myListings.length}',
+                bookingsCountLabel:
+                    bookingUnavailable ? '–' : '${myBookings.length}',
+                pendingCountLabel:
+                    bookingUnavailable ? '–' : '$pendingRequestsCount',
+                pendingCount: pendingRequestsCount,
+                activeTab: tab,
+                onTapAvatar: () => _showAvatarSheet(profile),
+                onTapEditProfile: () => _showEditProfileDialog(profile),
+                onTapLogout: appState.signOut,
+                onSelectTab: appState.setProfileTab,
               ),
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryOpacity(0.20),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+            ),
+
+            if (appState.profileError != null)
+              SliverToBoxAdapter(
+                child: LoadError(
+                  subject: 'profile',
+                  retry: appState.loadProfile,
                 ),
-                child: Stack(
+              ),
+
+            // Segmented Switcher + Tab Content
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
+              sliver: SliverToBoxAdapter(
+                child: Column(
                   children: [
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 92,
-                      child: Opacity(
-                        opacity: 0.32,
-                        child: MargallaSkyline(),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.sand,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _SegmentBtn(
+                              label: 'My Listings',
+                              selected: tab == ProfileTab.listings,
+                              onTap: () =>
+                                  appState.setProfileTab(ProfileTab.listings),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _SegmentBtn(
+                              label: 'My Rentals',
+                              selected: tab == ProfileTab.rentals,
+                              onTap: () =>
+                                  appState.setProfileTab(ProfileTab.rentals),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _SegmentBtn(
+                              label: 'Requests',
+                              badgeCount: pendingRequestsCount,
+                              selected: tab == ProfileTab.requests,
+                              onTap: () =>
+                                  appState.setProfileTab(ProfileTab.requests),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 16, 22),
-                      child: Column(
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              UserAvatar(
-                                avatarUrl: profile?.avatarUrl,
-                                previewBytes: _pendingAvatarBytes,
-                                initials: profile?.initials ?? 'B',
-                                size: 64,
-                                borderRadius: 18,
-                                isUploading: _isUploadingAvatar,
-                                showEditBadge: true,
-                                onTap: () => _showAvatarSheet(profile),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      profile?.fullName ?? 'BaantLo Member',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: 'Fraunces',
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.cream,
-                                        height: 1.15,
+                    const SizedBox(height: 16),
+
+                    if (showingListings
+                        ? appState.isLoadingListings
+                        : appState.isLoadingBookings)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (showingListings
+                        ? appState.listingsError != null
+                        : appState.bookingsError != null)
+                      LoadError(
+                        subject: showingListings ? 'listings' : 'bookings',
+                        retry: showingListings
+                            ? appState.loadMyListings
+                            : appState.loadBookings,
+                      )
+                    else if (tab == ProfileTab.listings) ...[
+                      if (myListings.isEmpty)
+                        _EmptyTabMessage(
+                          "You haven't listed any items yet.",
+                          icon: Icons.inventory_2_outlined,
+                          actionLabel: 'List an Item',
+                          onAction: () => appState.navigateTab(AppTab.add),
+                        )
+                      else ...[
+                        ...myListings.map(
+                          (item) => _MyListingRow(
+                            item: item,
+                            onOpen: () => appState.openItemDetail(
+                              item.id,
+                              fromScreen: AppScreen.profile,
+                            ),
+                            onEdit: () => appState.startEditListing(item),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _ListAnotherItemCard(
+                          onTap: () => appState.navigateTab(AppTab.add),
+                        ),
+                      ],
+                    ] else if (tab == ProfileTab.rentals) ...[
+                      if (myBookings.isEmpty)
+                        _EmptyTabMessage(
+                          'No rental bookings yet.',
+                          icon: Icons.calendar_today_outlined,
+                          actionLabel: 'Explore Nearby Rentals',
+                          onAction: () => appState.navigateTab(AppTab.home),
+                        )
+                      else
+                        ...myBookings.map(
+                          (b) => _BookingCard(
+                            booking: b,
+                            isUpdating: _updatingBookingIds.contains(b.id),
+                            subtitle:
+                                'Owner: ${b.ownerName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
+                            actions: (b.status == 'pending' ||
+                                    b.status == 'accepted')
+                                ? [
+                                    TextButton(
+                                      onPressed: _updatingBookingIds
+                                              .contains(b.id)
+                                          ? null
+                                          : () => _updateBookingStatus(
+                                                b.id,
+                                                'cancelled',
+                                              ),
+                                      child: const Text(
+                                        'Cancel',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFFB3261E),
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 14,
-                                          color: AppColors.cream,
+                                  ]
+                                : const [],
+                          ),
+                        ),
+                    ] else ...[
+                      if (incomingRequests.isEmpty)
+                        const _EmptyTabMessage(
+                          'No incoming booking requests yet.',
+                          icon: Icons.mark_email_unread_outlined,
+                        )
+                      else
+                        ...incomingRequests.map(
+                          (b) => _BookingCard(
+                            booking: b,
+                            isUpdating: _updatingBookingIds.contains(b.id),
+                            subtitle:
+                                'Renter: ${b.renterName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
+                            actions: b.status == 'pending'
+                                ? [
+                                    TextButton(
+                                      onPressed: _updatingBookingIds
+                                              .contains(b.id)
+                                          ? null
+                                          : () => _updateBookingStatus(
+                                                b.id,
+                                                'rejected',
+                                              ),
+                                      child: const Text(
+                                        'Reject',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFFB3261E),
                                         ),
-                                        const SizedBox(width: 3),
-                                        Flexible(
-                                          child: Text(
-                                            profile?.sector ?? 'Islamabad',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.cream,
-                                            ),
+                                      ),
+                                    ),
+                                    ElevatedButton(
+                                      onPressed: _updatingBookingIds
+                                              .contains(b.id)
+                                          ? null
+                                          : () => _updateBookingStatus(
+                                                b.id,
+                                                'accepted',
+                                              ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.secondary,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: Size.zero,
+                                      ),
+                                      child: const Text(
+                                        'Accept',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                  ]
+                                : b.status == 'accepted'
+                                    ? [
+                                        TextButton(
+                                          onPressed: _updatingBookingIds
+                                                  .contains(b.id)
+                                              ? null
+                                              : () => _updateBookingStatus(
+                                                    b.id,
+                                                    'completed',
+                                                  ),
+                                          child: const Text(
+                                            'Mark Completed',
+                                            style: TextStyle(fontSize: 11),
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
+                                      ]
+                                    : const [],
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Editorial Margalla Profile Hero with BaantLo wordmark, blended skyline
+/// artwork, user identity row, and an overlapping floating white stats bridge.
+class _ProfileHeroSection extends StatelessWidget {
+  final UserProfile? profile;
+  final Uint8List? pendingAvatarBytes;
+  final bool isUploadingAvatar;
+  final String listingsCountLabel;
+  final String bookingsCountLabel;
+  final String pendingCountLabel;
+  final int pendingCount;
+  final ProfileTab activeTab;
+  final VoidCallback onTapAvatar;
+  final VoidCallback onTapEditProfile;
+  final VoidCallback onTapLogout;
+  final ValueChanged<ProfileTab> onSelectTab;
+
+  const _ProfileHeroSection({
+    required this.profile,
+    required this.pendingAvatarBytes,
+    required this.isUploadingAvatar,
+    required this.listingsCountLabel,
+    required this.bookingsCountLabel,
+    required this.pendingCountLabel,
+    required this.pendingCount,
+    required this.activeTab,
+    required this.onTapAvatar,
+    required this.onTapEditProfile,
+    required this.onTapLogout,
+    required this.onSelectTab,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const double heroHeight = 208;
+    const double bridgeTop = 174;
+    final phone = profile?.phone.trim() ?? '';
+
+    return Stack(
+      children: [
+        // Dark-green illustrated Margalla hero canvas
+        Container(
+          height: heroHeight,
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.primary,
+                Color(0xFF174F42),
+              ],
+            ),
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              // Softly blended Margalla Hills & Faisal Mosque illustration
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: -6,
+                height: 152,
+                child: Opacity(
+                  opacity: 0.42,
+                  child: MargallaSkyline(),
+                ),
+              ),
+              // Subtle left-to-right readability scrim so user details stay crisp
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        AppColors.primary.withValues(alpha: 0.80),
+                        AppColors.primary.withValues(alpha: 0.35),
+                        AppColors.primary.withValues(alpha: 0.14),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Subtle bottom fade into hero edge
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 54,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.primary.withValues(alpha: 0.0),
+                        AppColors.primary.withValues(alpha: 0.72),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Foreground content: BaantLo wordmark bar + User identity row
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 14, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Signature BaantLo Hero Heading + Action Buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text.rich(
+                                    TextSpan(
+                                      text: 'Baant',
+                                      children: [
+                                        TextSpan(
+                                          text: 'Lo',
+                                          style: TextStyle(
+                                            color: AppColors.accent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    style: TextStyle(
+                                      color: AppColors.cream,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -1.1,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'PROFILE',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                        color: AppColors.cream,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _HeroIconAction(
+                          tooltip: 'Edit Profile',
+                          icon: Icons.edit_outlined,
+                          iconColor: AppColors.accent,
+                          onPressed: onTapEditProfile,
+                        ),
+                        const SizedBox(width: 8),
+                        _HeroIconAction(
+                          tooltip: 'Log Out',
+                          icon: Icons.logout_rounded,
+                          iconColor: AppColors.cream,
+                          onPressed: onTapLogout,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // User Avatar + Name + Location/Rating Pills
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        UserAvatar(
+                          avatarUrl: profile?.avatarUrl,
+                          previewBytes: pendingAvatarBytes,
+                          initials: profile?.initials ?? 'B',
+                          size: 66,
+                          borderRadius: 19,
+                          isUploading: isUploadingAvatar,
+                          showEditBadge: true,
+                          onTap: onTapAvatar,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                profile?.fullName ?? 'BaantLo Member',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Fraunces',
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.cream,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on_outlined,
+                                        size: 13,
+                                        color: AppColors.mosqueLight,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 135),
+                                        child: Text(
+                                          profile?.sector ?? 'Islamabad',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.cream,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentOpacity(0.20),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
                                         const Icon(
                                           Icons.star_rounded,
-                                          size: 15,
+                                          size: 13,
                                           color: AppColors.accent,
                                         ),
                                         const SizedBox(width: 2),
@@ -608,298 +1026,230 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           (profile?.rating ?? 5.0)
                                               .toStringAsFixed(1),
                                           style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
                                             color: AppColors.cream,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 2),
-                                    if (profile != null &&
-                                        profile.phone.isNotEmpty)
-                                      Text(
-                                        profile.phone,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              if (phone.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.call_outlined,
+                                      size: 11,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.72),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        phone,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontSize: 11,
                                           color: Colors.white
-                                              .withValues(alpha: 0.72),
-                                        ),
-                                      )
-                                    else
-                                      GestureDetector(
-                                        onTap: () =>
-                                            _showEditProfileDialog(profile),
-                                        child: Text(
-                                          '+ Add WhatsApp number',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.accent
-                                                .withValues(alpha: 0.9),
-                                          ),
+                                              .withValues(alpha: 0.78),
                                         ),
                                       ),
+                                    ),
                                   ],
+                                )
+                              else
+                                GestureDetector(
+                                  onTap: onTapEditProfile,
+                                  child: Text(
+                                    '+ Add WhatsApp number',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.accent
+                                          .withValues(alpha: 0.95),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: 'Edit Profile',
-                                onPressed: () =>
-                                    _showEditProfileDialog(profile),
-                                icon: const Icon(
-                                  Icons.edit_outlined,
-                                  color: AppColors.accent,
-                                  size: 20,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Log Out',
-                                onPressed: appState.signOut,
-                                icon: const Icon(
-                                  Icons.logout_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
                             ],
-                          ),
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              _StatBox(
-                                value: listingUnavailable
-                                    ? '–'
-                                    : '${myListings.length}',
-                                label: 'Items Listed',
-                                selected: tab == ProfileTab.listings,
-                                onTap: () =>
-                                    appState.setProfileTab(ProfileTab.listings),
-                              ),
-                              const SizedBox(width: 8),
-                              _StatBox(
-                                value: bookingUnavailable
-                                    ? '–'
-                                    : '${myBookings.length}',
-                                label: 'My Bookings',
-                                selected: tab == ProfileTab.rentals,
-                                onTap: () =>
-                                    appState.setProfileTab(ProfileTab.rentals),
-                              ),
-                              const SizedBox(width: 8),
-                              _StatBox(
-                                value: bookingUnavailable
-                                    ? '–'
-                                    : '$pendingRequestsCount',
-                                label: 'Pending Req.',
-                                selected: tab == ProfileTab.requests,
-                                highlight: pendingRequestsCount > 0,
-                                onTap: () =>
-                                    appState.setProfileTab(ProfileTab.requests),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Switchable Tabs
-            if (appState.profileError != null)
-              LoadError(subject: 'profile', retry: appState.loadProfile),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _SegmentBtn(
-                            label: 'My Listings',
-                            selected: tab == ProfileTab.listings,
-                            onTap: () =>
-                                appState.setProfileTab(ProfileTab.listings),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: _SegmentBtn(
-                            label: 'My Rentals',
-                            selected: tab == ProfileTab.rentals,
-                            onTap: () =>
-                                appState.setProfileTab(ProfileTab.rentals),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: _SegmentBtn(
-                            label: 'Requests',
-                            badgeCount: pendingRequestsCount,
-                            selected: tab == ProfileTab.requests,
-                            onTap: () =>
-                                appState.setProfileTab(ProfileTab.requests),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  if (showingListings
-                      ? appState.isLoadingListings
-                      : appState.isLoadingBookings)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 28),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (showingListings
-                      ? appState.listingsError != null
-                      : appState.bookingsError != null)
-                    LoadError(
-                      subject: showingListings ? 'listings' : 'bookings',
-                      retry: showingListings
-                          ? appState.loadMyListings
-                          : appState.loadBookings,
-                    )
-                  else if (tab == ProfileTab.listings) ...[
-                    if (myListings.isEmpty)
-                      _EmptyTabMessage(
-                        "You haven't listed any items yet.",
-                        actionLabel: 'List an Item',
-                        onAction: () => appState.navigateTab(AppTab.add),
-                      )
-                    else
-                      ...myListings.map(
-                        (item) => _MyListingRow(
-                          item: item,
-                          onOpen: () => appState.openItemDetail(
-                            item.id,
-                            fromScreen: AppScreen.profile,
-                          ),
-                          onEdit: () => appState.startEditListing(item),
-                        ),
-                      ),
-                  ] else if (tab == ProfileTab.rentals) ...[
-                    if (myBookings.isEmpty)
-                      const _EmptyTabMessage('No rental bookings yet.')
-                    else
-                      ...myBookings.map(
-                        (b) => _BookingCard(
-                          booking: b,
-                          isUpdating: _updatingBookingIds.contains(b.id),
-                          subtitle:
-                              'Owner: ${b.ownerName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
-                          actions: (b.status == 'pending' ||
-                                  b.status == 'accepted')
-                              ? [
-                                  TextButton(
-                                    onPressed: _updatingBookingIds
-                                            .contains(b.id)
-                                        ? null
-                                        : () => _updateBookingStatus(
-                                              b.id,
-                                              'cancelled',
-                                            ),
-                                    child: const Text(
-                                      'Cancel',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: Color(0xFFB3261E),
-                                      ),
-                                    ),
-                                  ),
-                                ]
-                              : const [],
-                        ),
-                      ),
-                  ] else ...[
-                    if (incomingRequests.isEmpty)
-                      const _EmptyTabMessage(
-                        'No incoming booking requests yet.',
-                      )
-                    else
-                      ...incomingRequests.map(
-                        (b) => _BookingCard(
-                          booking: b,
-                          isUpdating: _updatingBookingIds.contains(b.id),
-                          subtitle:
-                              'Renter: ${b.renterName} • ${formatDateShort(b.startDate)}–${formatDateShort(b.endDate)}',
-                          actions: b.status == 'pending'
-                              ? [
-                                  TextButton(
-                                    onPressed: _updatingBookingIds
-                                            .contains(b.id)
-                                        ? null
-                                        : () => _updateBookingStatus(
-                                              b.id,
-                                              'rejected',
-                                            ),
-                                    child: const Text(
-                                      'Reject',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: Color(0xFFB3261E),
-                                      ),
-                                    ),
-                                  ),
-                                  ElevatedButton(
-                                    onPressed: _updatingBookingIds
-                                            .contains(b.id)
-                                        ? null
-                                        : () => _updateBookingStatus(
-                                              b.id,
-                                              'accepted',
-                                            ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.secondary,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      minimumSize: Size.zero,
-                                    ),
-                                    child: const Text(
-                                      'Accept',
-                                      style: TextStyle(fontSize: 11),
-                                    ),
-                                  ),
-                                ]
-                              : b.status == 'accepted'
-                                  ? [
-                                      TextButton(
-                                        onPressed: _updatingBookingIds
-                                                .contains(b.id)
-                                            ? null
-                                            : () => _updateBookingStatus(
-                                                  b.id,
-                                                  'completed',
-                                                ),
-                                        child: const Text(
-                                          'Mark Completed',
-                                          style: TextStyle(fontSize: 11),
-                                        ),
-                                      ),
-                                    ]
-                                  : const [],
-                        ),
-                      ),
                   ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Overlapping Floating White Stats Bridge Card
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, bridgeTop, 16, 2),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primaryOpacity(0.11),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  _FloatingStatCell(
+                    value: listingsCountLabel,
+                    label: 'Items Listed',
+                    selected: activeTab == ProfileTab.listings,
+                    onTap: () => onSelectTab(ProfileTab.listings),
+                  ),
+                  const VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: AppColors.border,
+                  ),
+                  _FloatingStatCell(
+                    value: bookingsCountLabel,
+                    label: 'My Bookings',
+                    selected: activeTab == ProfileTab.rentals,
+                    onTap: () => onSelectTab(ProfileTab.rentals),
+                  ),
+                  const VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: AppColors.border,
+                  ),
+                  _FloatingStatCell(
+                    value: pendingCountLabel,
+                    label: 'Pending Req.',
+                    selected: activeTab == ProfileTab.requests,
+                    highlight: pendingCount > 0,
+                    onTap: () => onSelectTab(ProfileTab.requests),
+                  ),
                 ],
               ),
             ),
-          ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeroIconAction extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback onPressed;
+
+  const _HeroIconAction({
+    required this.tooltip,
+    required this.icon,
+    required this.iconColor,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.12),
+        shape: CircleBorder(
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(icon, size: 18, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingStatCell extends StatelessWidget {
+  final String value;
+  final String label;
+  final bool selected;
+  final bool highlight;
+  final VoidCallback onTap;
+
+  const _FloatingStatCell({
+    required this.value,
+    required this.label,
+    required this.selected,
+    this.highlight = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: highlight
+                        ? AppColors.accentDark
+                        : selected
+                            ? AppColors.secondary
+                            : AppColors.primary,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? AppColors.primary : AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: selected ? 20 : 0,
+                  height: 2.5,
+                  decoration: BoxDecoration(
+                    color: AppColors.secondary,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -923,24 +1273,31 @@ class _MyListingRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.border),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primaryOpacity(0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
             child: Row(
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 62,
+                  height: 62,
                   decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.mist,
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: AppColors.border),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -949,9 +1306,9 @@ class _MyListingRow extends StatelessWidget {
                     source: item.primaryImageUrl,
                     fallbackIcon: listingIconFor(item.title, item.category),
                     fallbackEmoji: item.emoji,
-                    iconSize: 26,
-                    width: 56,
-                    height: 56,
+                    iconSize: 28,
+                    width: 62,
+                    height: 62,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -964,25 +1321,26 @@ class _MyListingRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 13,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         item.sector,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
-                          color: AppColors.primaryOpacity(0.60),
+                          color: AppColors.muted,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 4),
                       Text(
                         '${formatPKR(item.price)}/${item.priceUnit}',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: AppColors.secondary,
                         ),
@@ -990,17 +1348,18 @@ class _MyListingRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
+                        horizontal: 9,
+                        vertical: 3.5,
                       ),
                       decoration: BoxDecoration(
                         color: item.isAvailable
-                            ? AppColors.secondaryOpacity(0.15)
+                            ? AppColors.secondaryOpacity(0.14)
                             : AppColors.border,
                         borderRadius: BorderRadius.circular(999),
                       ),
@@ -1015,30 +1374,35 @@ class _MyListingRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     InkWell(
                       onTap: onEdit,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
+                          horizontal: 9,
+                          vertical: 4,
                         ),
-                        child: Row(
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.edit_outlined,
-                              size: 13,
-                              color: AppColors.primaryOpacity(0.7),
+                              size: 12,
+                              color: AppColors.primary,
                             ),
-                            const SizedBox(width: 3),
+                            SizedBox(width: 4),
                             Text(
                               'Edit',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.primaryOpacity(0.75),
+                                color: AppColors.primary,
                               ),
                             ),
                           ],
@@ -1056,33 +1420,163 @@ class _MyListingRow extends StatelessWidget {
   }
 }
 
+class _ListAnotherItemCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ListAnotherItemCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: CustomPaint(
+        painter: _DashedCardPainter(
+          color: AppColors.secondaryOpacity(0.35),
+          radius: 18,
+        ),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.mist.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.add_rounded,
+                  size: 22,
+                  color: AppColors.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Got more idle gear at home?',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    SizedBox(height: 1),
+                    Text(
+                      'List another item and earn daily in PKR',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: AppColors.secondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedCardPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  const _DashedCardPainter({required this.color, required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    const dash = 6.0;
+    const gap = 4.0;
+    for (final PathMetric metric in path.computeMetrics()) {
+      double d = 0;
+      while (d < metric.length) {
+        final next = (d + dash).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(d, next), paint);
+        d += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedCardPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
 class _EmptyTabMessage extends StatelessWidget {
   final String text;
+  final IconData? icon;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   const _EmptyTabMessage(
     this.text, {
+    this.icon,
     this.actionLabel,
     this.onAction,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Column(
         children: [
+          if (icon != null) ...[
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.mist,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 24, color: AppColors.primary),
+            ),
+            const SizedBox(height: 10),
+          ],
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.primaryOpacity(0.60),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
             ),
           ),
           if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             ElevatedButton.icon(
               onPressed: onAction,
               icon: const Icon(Icons.add_rounded, size: 16),
@@ -1127,18 +1621,25 @@ class _BookingCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primaryOpacity(0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: Column(
           children: [
             Row(
               children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 54,
+                  height: 54,
                   decoration: BoxDecoration(
-                    color: AppColors.background,
+                    color: AppColors.mist,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.border),
                   ),
@@ -1152,8 +1653,8 @@ class _BookingCard extends StatelessWidget {
                     ),
                     fallbackEmoji: booking.itemEmoji,
                     iconSize: 24,
-                    width: 52,
-                    height: 52,
+                    width: 54,
+                    height: 54,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1166,19 +1667,20 @@ class _BookingCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
                         ),
                       ),
+                      const SizedBox(height: 1),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
-                          color: AppColors.primaryOpacity(0.60),
+                          color: AppColors.muted,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         '${formatPKR(booking.totalPrice)} (${booking.days}d)',
                         style: const TextStyle(
@@ -1238,71 +1740,6 @@ class _BookingCard extends StatelessWidget {
   }
 }
 
-class _StatBox extends StatelessWidget {
-  final String value;
-  final String label;
-  final bool selected;
-  final bool highlight;
-  final VoidCallback onTap;
-
-  const _StatBox({
-    required this.value,
-    required this.label,
-    required this.selected,
-    this.highlight = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: selected ? 0.16 : 0.09),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected || highlight
-                    ? AppColors.accent.withValues(alpha: 0.65)
-                    : Colors.white.withValues(alpha: 0.12),
-              ),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.80),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SegmentBtn extends StatelessWidget {
   final String label;
   final bool selected;
@@ -1322,15 +1759,15 @@ class _SegmentBtn extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
         decoration: BoxDecoration(
           color: selected ? AppColors.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           boxShadow: selected
               ? [
                   BoxShadow(
                     color: AppColors.primaryOpacity(0.08),
-                    blurRadius: 4,
+                    blurRadius: 5,
                     offset: const Offset(0, 1),
                   ),
                 ]
@@ -1347,7 +1784,7 @@ class _SegmentBtn extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color: selected
                       ? AppColors.primary

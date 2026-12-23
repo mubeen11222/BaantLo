@@ -6,6 +6,8 @@ import 'package:baantlo/data/app_state.dart';
 import 'package:baantlo/main.dart';
 import 'package:baantlo/models/rental_models.dart';
 import 'package:baantlo/screens/home_screen.dart';
+import 'package:baantlo/screens/profile_screen.dart';
+import 'package:baantlo/widgets/margalla_skyline.dart';
 import 'package:baantlo/services/auth_service.dart';
 import 'package:baantlo/services/booking_service.dart';
 import 'package:baantlo/services/chat_service.dart';
@@ -741,6 +743,30 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('profile hero anchors flush at top with BaantLo heading and skyline', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await login();
+    for (final width in [340.0, 440.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 820));
+      await tester.pumpWidget(const BaantLoApp());
+      await tester.pumpAndSettle();
+      final state = tester.widget<HomeScreen>(find.byType(HomeScreen)).appState;
+      state.navigateTab(AppTab.profile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(find.byType(MargallaSkyline), findsOneWidget);
+      expect(find.text('PROFILE'), findsOneWidget);
+      expect(find.text('Test Renter'), findsOneWidget);
+      // Verify no blank top gap (hero anchored flush at top of viewport)
+      expect(tester.getTopLeft(find.byType(ProfileScreen)).dy, 0.0);
+      expect(tester.getTopLeft(find.text('PROFILE')).dy, lessThan(36.0));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('login and signup validate required fields locally', (
     tester,

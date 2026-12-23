@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/margalla_skyline.dart';
 import '../widgets/whatsapp_sheet.dart';
 import 'add_listing_screen.dart';
 import 'auth_screen.dart';
@@ -139,32 +140,67 @@ class _MainShellState extends State<MainShell> {
         );
       case AppScreen.profile:
         if (!_appState.isAuthenticated) {
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  const Icon(Icons.person_outline_rounded,
-                      size: 48, color: AppColors.primary),
-                  const SizedBox(height: 12),
-                  Text('Guest', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'You can browse all listings as a guest.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _requireAuth,
-                    child: const Text('Log In or Sign Up'),
-                  ),
-                  TextButton(
-                    onPressed: () => _handleSelectTab(AppTab.home),
-                    child: const Text('Browse listings'),
-                  ),
-                ],
+          return Column(
+            children: [
+              const MargallaHeading(
+                title: 'Your Profile',
+                subtitle: 'Jo paas hai, wo baant lo',
+                trailing: Icon(
+                  Icons.person_outline_rounded,
+                  size: 28,
+                  color: AppColors.accent,
+                ),
               ),
-            ),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            color: AppColors.mist,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.person_outline_rounded,
+                            size: 36,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Guest',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontFamily: 'Fraunces',
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'You can browse all listings as a guest.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          onPressed: _requireAuth,
+                          child: const Text('Log In or Sign Up'),
+                        ),
+                        TextButton(
+                          onPressed: () => _handleSelectTab(AppTab.home),
+                          child: const Text('Browse listings'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
         }
         return ProfileScreen(
@@ -262,15 +298,16 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
 
-          // Top Toast Pill
+          // Top Toast Pill (non-blocking so header actions remain tappable)
           if (_toastMessage != null)
             Positioned(
               top: 16,
               left: 16,
               right: 16,
-              child: SafeArea(
-                bottom: false,
-                child: Material(
+              child: IgnorePointer(
+                child: SafeArea(
+                  bottom: false,
+                  child: Material(
                   color: Colors.transparent,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -314,6 +351,7 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
               ),
+            ),
             ),
         ],
       ),
