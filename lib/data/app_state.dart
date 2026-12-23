@@ -279,16 +279,19 @@ class BaantLoState extends ChangeNotifier {
     required String phone,
     String? sector,
     XFile? avatarFile,
+    String? avatarUrl,
+    bool clearAvatar = false,
   }) async {
-    String? avatarUrl;
+    String? resolvedAvatarUrl = avatarUrl;
     if (avatarFile != null) {
-      avatarUrl = await _storageService.uploadAvatarImage(avatarFile);
+      resolvedAvatarUrl = await _storageService.uploadAvatarImage(avatarFile);
     }
     _currentProfile = await _authService.updateProfile(
       fullName: fullName,
       phone: phone,
       sector: sector,
-      avatarUrl: avatarUrl,
+      avatarUrl: resolvedAvatarUrl,
+      clearAvatar: clearAvatar,
     );
     notifyListeners();
   }

@@ -128,6 +128,7 @@ class AuthService {
     required String phone,
     String? sector,
     String? avatarUrl,
+    bool clearAvatar = false,
   }) async {
     final user = currentUser;
     if (user == null) {
@@ -140,6 +141,9 @@ class AuthService {
       if (sector != null && sector.trim().isNotEmpty) 'sector': sector.trim(),
       'avatar_url': ?avatarUrl,
     };
+    if (clearAvatar) {
+      updates['avatar_url'] = null;
+    }
 
     final updated = await _client
         .from('profiles')
