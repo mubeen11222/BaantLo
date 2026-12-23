@@ -7,10 +7,15 @@ class ChatService {
 
   static const String _richChatSelect =
       '*, items:item_id(title, category, price, price_unit, location, emoji, image_urls), '
-      'renter:renter_id(full_name, phone, sector, avatar_url, rating), '
-      'owner:owner_id(full_name, phone, sector, avatar_url, rating)';
+      'renter:renter_id(full_name, phone, sector, avatar_url), '
+      'owner:owner_id(full_name, phone, sector, avatar_url)';
 
   static const String _minimalChatSelect =
+      '*, items:item_id(title), '
+      'renter:renter_id(full_name, phone, avatar_url), '
+      'owner:owner_id(full_name, phone, avatar_url)';
+
+  static const String _bareChatSelect =
       '*, items:item_id(title), renter:renter_id(full_name, phone), owner:owner_id(full_name, phone)';
 
   List<String> _parseUrls(dynamic raw) {
@@ -28,21 +33,19 @@ class ChatService {
     if (uid == null) return [];
 
     dynamic rows;
-    try {
-      rows = await _client
-          .from('chats')
-          .select(_richChatSelect)
-          .or('renter_id.eq.$uid,owner_id.eq.$uid')
-          .order('last_message_at', ascending: false);
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST204' || e.code == '42703') {
+    const selects = [_richChatSelect, _minimalChatSelect, _bareChatSelect];
+    for (var i = 0; i < selects.length; i++) {
+      try {
         rows = await _client
             .from('chats')
-            .select(_minimalChatSelect)
+            .select(selects[i])
             .or('renter_id.eq.$uid,owner_id.eq.$uid')
             .order('last_message_at', ascending: false);
-      } else {
-        rethrow;
+        break;
+      } on PostgrestException catch (e) {
+        final isSchemaFallback =
+            e.code == 'PGRST204' || e.code == '42703' || e.code == '42501';
+        if (!isSchemaFallback || i == selects.length - 1) rethrow;
       }
     }
 
@@ -111,43 +114,50 @@ class ChatService {
     }
 
     Map<String, dynamic>? existing;
-    try {
-      existing = await _client
-          .from('chats')
-          .select(_richChatSelect)
-          .eq('item_id', item.id)
-          .eq('renter_id', uid)
-          .eq('owner_id', item.ownerId)
-          .maybeSingle();
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST204' || e.code == '42703') {
+    const selects = [_richChatSelect, _minimalChatSelect, _bareChatSelect];
+    for (var i = 0; i < selects.length; i++) {
+      try {
         existing = await _client
             .from('chats')
-            .select(_minimalChatSelect)
+            .select(selects[i])
             .eq('item_id', item.id)
             .eq('renter_id', uid)
             .eq('owner_id', item.ownerId)
             .maybeSingle();
-      } else {
-        rethrow;
+        break;
+      } on PostgrestException catch (e) {
+        final isSchemaFallback =
+            e.code == 'PGRST204' || e.code == '42703' || e.code == '42501';
+        if (!isSchemaFallback || i == selects.length - 1) rethrow;
       }
     }
 
-    final Map<String, dynamic> row;
+    late final Map<String, dynamic> row;
     if (existing != null) {
       row = existing;
     } else {
-      row = await _client
-          .from('chats')
-          .insert({
-            'item_id': item.id,
-            'renter_id': uid,
-            'owner_id': item.ownerId,
-            'last_message': '',
-            'last_message_at': DateTime.now().toUtc().toIso8601String(),
-          })
-          .select(_richChatSelect)
-          .single();
+      Map<String, dynamic>? inserted;
+      for (var i = 0; i < selects.length; i++) {
+        try {
+          inserted = await _client
+              .from('chats')
+              .insert({
+                'item_id': item.id,
+                'renter_id': uid,
+                'owner_id': item.ownerId,
+                'last_message': '',
+                'last_message_at': DateTime.now().toUtc().toIso8601String(),
+              })
+              .select(selects[i])
+              .single();
+          break;
+        } on PostgrestException catch (e) {
+          final isSchemaFallback =
+              e.code == 'PGRST204' || e.code == '42703' || e.code == '42501';
+          if (!isSchemaFallback || i == selects.length - 1) rethrow;
+        }
+      }
+      row = inserted!;
     }
 
     final ownerProfile = row['owner'] as Map<String, dynamic>?;

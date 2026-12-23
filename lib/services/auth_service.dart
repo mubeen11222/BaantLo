@@ -123,34 +123,40 @@ class AuthService {
     return UserProfile.fromMap(data);
   }
 
-  /// Fetches another user's public profile info. Guests only request public
-  /// `(id, full_name)` columns per DB grants; signed-in users get sector,
-  /// avatar, rating, and contact phone.
+  /// Fetches another user's public profile info. Guests request public
+  /// `(id, full_name, avatar_url)` (falling back to `(id, full_name)` if
+  /// column grants restrict `avatar_url`); signed-in users get sector,
+  /// avatar, contact phone, and join date.
   Future<UserProfile?> fetchPublicProfile(String userId) async {
     final trimmed = userId.trim();
     if (trimmed.isEmpty) return null;
 
-    final selectCols = isAuthenticated
-        ? 'id, full_name, phone, sector, avatar_url, rating, created_at'
-        : 'id, full_name';
+    final candidates = isAuthenticated
+        ? const [
+            'id, full_name, phone, sector, avatar_url, created_at',
+            'id, full_name, phone, avatar_url',
+            'id, full_name, avatar_url',
+            'id, full_name',
+          ]
+        : const [
+            'id, full_name, avatar_url',
+            'id, full_name',
+          ];
 
-    try {
-      final data = await _client
-          .from('profiles')
-          .select(selectCols)
-          .eq('id', trimmed)
-          .maybeSingle();
-      if (data == null) return null;
-      return UserProfile.fromMap(data);
-    } on PostgrestException {
-      final fallback = await _client
-          .from('profiles')
-          .select('id, full_name')
-          .eq('id', trimmed)
-          .maybeSingle();
-      if (fallback == null) return null;
-      return UserProfile.fromMap(fallback);
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        final data = await _client
+            .from('profiles')
+            .select(candidates[i])
+            .eq('id', trimmed)
+            .maybeSingle();
+        if (data == null) return null;
+        return UserProfile.fromMap(data);
+      } on PostgrestException {
+        if (i == candidates.length - 1) rethrow;
+      }
     }
+    return null;
   }
 
   Future<UserProfile> updateProfile({

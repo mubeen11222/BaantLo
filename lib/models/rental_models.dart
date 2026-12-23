@@ -68,6 +68,7 @@ class RentalItem {
   final String sector;
   final double rating;
   final String owner;
+  final String? ownerAvatarUrl;
   final String whatsapp;
   final String responseTime;
   final String condition;
@@ -92,6 +93,7 @@ class RentalItem {
     required this.sector,
     required this.rating,
     required this.owner,
+    this.ownerAvatarUrl,
     required this.whatsapp,
     required this.responseTime,
     required this.condition,
@@ -170,6 +172,7 @@ class RentalItem {
               map['owner_name'] ??
               'BaantLo Member')
           .toString(),
+      ownerAvatarUrl: ownerProfile?['avatar_url']?.toString(),
       whatsapp: currentUserId == null ? '' : (ownerProfile?['phone'] ?? '').toString(),
       responseTime: (map['response_time'] ?? '').toString(),
       condition: (map['condition'] ?? 'Good').toString(),

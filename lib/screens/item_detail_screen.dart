@@ -712,6 +712,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                     appState: widget.appState,
                                     userId: item.ownerId,
                                     fallbackName: item.owner,
+                                    fallbackAvatarUrl: item.ownerAvatarUrl,
                                     fallbackSector: item.sector,
                                     fallbackRating: item.rating,
                                     fallbackPhone: item.whatsapp,
@@ -729,7 +730,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             child: Row(
                               children: [
                                 UserAvatar(
-                                  avatarUrl: null,
+                                  avatarUrl: item.ownerAvatarUrl,
                                   initials: item.ownerInitials,
                                   size: 42,
                                   borderRadius: 14,

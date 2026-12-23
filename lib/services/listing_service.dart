@@ -5,24 +5,39 @@ import 'supabase_service.dart';
 class ListingService {
   final SupabaseClient _client = SupabaseService.client;
 
+  static const List<String> _authedItemSelects = [
+    '*, profiles:owner_id(full_name, phone, avatar_url)',
+    '*, profiles:owner_id(full_name, phone)',
+    '*',
+  ];
+
+  static const List<String> _guestItemSelects = [
+    '*, profiles:owner_id(full_name, avatar_url)',
+    '*, profiles:owner_id(full_name)',
+    '*',
+  ];
+
+  bool _isSelectFallbackError(PostgrestException e) {
+    return e.code == '42501' ||
+        e.code == 'PGRST200' ||
+        e.code == 'PGRST204' ||
+        e.code == '42703';
+  }
+
   Future<List<RentalItem>> fetchAvailableItems() async {
     final uid = SupabaseService.currentUserId;
+    final selects = uid == null ? _guestItemSelects : _authedItemSelects;
     dynamic rows;
-    try {
-      rows = await _client
-          .from('items')
-          .select(uid == null ? '*, profiles:owner_id(full_name)' : '*, profiles:owner_id(full_name, phone)')
-          .eq('is_available', true)
-          .order('created_at', ascending: false);
-    } on PostgrestException catch (e) {
-      if (e.code == '42501' || e.code == 'PGRST200') {
+    for (var i = 0; i < selects.length; i++) {
+      try {
         rows = await _client
             .from('items')
-            .select('*')
+            .select(selects[i])
             .eq('is_available', true)
             .order('created_at', ascending: false);
-      } else {
-        rethrow;
+        break;
+      } on PostgrestException catch (e) {
+        if (!_isSelectFallbackError(e) || i == selects.length - 1) rethrow;
       }
     }
 
@@ -36,21 +51,18 @@ class ListingService {
 
   Future<List<RentalItem>> fetchMyListings(String userId) async {
     dynamic rows;
-    try {
-      rows = await _client
-          .from('items')
-          .select('*, profiles:owner_id(full_name, phone)')
-          .eq('owner_id', userId)
-          .order('created_at', ascending: false);
-    } on PostgrestException catch (e) {
-      if (e.code == '42501' || e.code == 'PGRST200') {
+    for (var i = 0; i < _authedItemSelects.length; i++) {
+      try {
         rows = await _client
             .from('items')
-            .select('*')
+            .select(_authedItemSelects[i])
             .eq('owner_id', userId)
             .order('created_at', ascending: false);
-      } else {
-        rethrow;
+        break;
+      } on PostgrestException catch (e) {
+        if (!_isSelectFallbackError(e) || i == _authedItemSelects.length - 1) {
+          rethrow;
+        }
       }
     }
 
@@ -65,22 +77,18 @@ class ListingService {
 
   Future<RentalItem> fetchItemById(String itemId) async {
     final uid = SupabaseService.currentUserId;
-    Map<String, dynamic> row;
-    try {
-      row = await _client
-          .from('items')
-          .select(uid == null ? '*, profiles:owner_id(full_name)' : '*, profiles:owner_id(full_name, phone)')
-          .eq('id', itemId)
-          .single();
-    } on PostgrestException catch (e) {
-      if (e.code == '42501' || e.code == 'PGRST200') {
+    final selects = uid == null ? _guestItemSelects : _authedItemSelects;
+    late Map<String, dynamic> row;
+    for (var i = 0; i < selects.length; i++) {
+      try {
         row = await _client
             .from('items')
-            .select('*')
+            .select(selects[i])
             .eq('id', itemId)
             .single();
-      } else {
-        rethrow;
+        break;
+      } on PostgrestException catch (e) {
+        if (!_isSelectFallbackError(e) || i == selects.length - 1) rethrow;
       }
     }
 
@@ -176,7 +184,7 @@ class ListingService {
         final inserted = await _client
             .from('items')
             .insert(payload)
-            .select('*, profiles:owner_id(full_name, phone)')
+            .select('*, profiles:owner_id(full_name, phone, avatar_url)')
             .single();
         return RentalItem.fromMap(inserted, currentUserId: uid);
       } on PostgrestException catch (e) {
@@ -196,7 +204,7 @@ class ListingService {
     final inserted = await _client
         .from('items')
         .insert(payload)
-        .select('*, profiles:owner_id(full_name, phone)')
+        .select('*, profiles:owner_id(full_name, phone, avatar_url)')
         .single();
 
     return RentalItem.fromMap(inserted, currentUserId: uid);
@@ -245,7 +253,7 @@ class ListingService {
             .update(payload)
             .eq('id', itemId)
             .eq('owner_id', uid)
-            .select('*, profiles:owner_id(full_name, phone)')
+            .select('*, profiles:owner_id(full_name, phone, avatar_url)')
             .single();
         return RentalItem.fromMap(updated, currentUserId: uid);
       } on PostgrestException catch (e) {
@@ -267,7 +275,7 @@ class ListingService {
         .update(payload)
         .eq('id', itemId)
         .eq('owner_id', uid)
-        .select('*, profiles:owner_id(full_name, phone)')
+        .select('*, profiles:owner_id(full_name, phone, avatar_url)')
         .single();
 
     return RentalItem.fromMap(updated, currentUserId: uid);

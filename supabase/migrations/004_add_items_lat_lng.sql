@@ -12,3 +12,4 @@ ALTER TABLE public.items
 
 -- Refresh PostgREST schema cache so the new columns are immediately visible
 NOTIFY pgrst, 'reload schema';
+

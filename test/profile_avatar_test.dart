@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:baantlo/models/rental_models.dart';
 import 'package:baantlo/widgets/user_avatar.dart';
 
 void main() {
@@ -95,6 +96,31 @@ void main() {
       expect(find.byIcon(Icons.camera_alt_rounded), findsNothing);
       await tester.tap(find.byType(UserAvatar));
       expect(tapped, isFalse);
+    });
+
+    test('RentalItem.fromMap preserves joined owner avatar_url', () {
+      final item = RentalItem.fromMap(
+        {
+          'id': 'item-1',
+          'owner_id': 'owner-1',
+          'title': 'Shovel',
+          'category': 'tools',
+          'price': 500,
+          'location': 'E-9, Islamabad',
+          'profiles': {
+            'full_name': 'Ahsan',
+            'phone': '03259503868',
+            'avatar_url': 'https://example.supabase.co/storage/v1/object/public/listing-images/owner-1/avatar.jpg',
+          },
+        },
+        currentUserId: 'renter-1',
+      );
+
+      expect(item.owner, 'Ahsan');
+      expect(
+        item.ownerAvatarUrl,
+        'https://example.supabase.co/storage/v1/object/public/listing-images/owner-1/avatar.jpg',
+      );
     });
   });
 }
