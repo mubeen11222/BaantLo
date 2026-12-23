@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -435,22 +436,26 @@ class BaantLoState extends ChangeNotifier {
     profileError = null;
     notifyListeners();
 
-    // Cache-first profile display
+    // Cache-first profile display (always init DB so cold-start offline never races).
     var hasPendingProfileEdit = false;
+    var loadedFromCache = false;
     try {
-      if (_dbReady) {
-        final cached = await _db.getProfile(uid);
-        hasPendingProfileEdit =
-            (await _db.getProfileSyncStatus(uid)) == ProfileSyncStatus.pendingUpdate;
-        if (current() && cached != null) {
-          _currentProfile = cached;
-          notifyListeners();
-        }
+      await _db.init();
+      _dbReady = true;
+      final cached = await _db.getProfile(uid);
+      hasPendingProfileEdit =
+          (await _db.getProfileSyncStatus(uid)) == ProfileSyncStatus.pendingUpdate;
+      if (current() && cached != null) {
+        _currentProfile = cached;
+        loadedFromCache = true;
+        isLoadingProfile = false;
+        notifyListeners();
       }
     } catch (_) {}
 
-    // Preserve local offline profile edits until they are synced.
-    if (hasPendingProfileEdit) {
+    // Preserve local offline profile edits until they are synced, and never
+    // hang waiting on the network when we already know we're offline.
+    if (hasPendingProfileEdit || (!isOnline && loadedFromCache)) {
       if (current()) {
         isLoadingProfile = false;
         notifyListeners();
@@ -565,6 +570,62 @@ class BaantLoState extends ChangeNotifier {
     isLoadingChats = true;
     chatsError = null;
     notifyListeners();
+
+    // Cache-first: show previously fetched conversation metadata offline.
+    var loadedFromCache = false;
+    try {
+      await _db.init();
+      _dbReady = true;
+      final raw = await _db.getMeta('cached_chats_$uid');
+      if (current() && raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final cachedThreads = decoded.whereType<Map>().map((m) {
+            final map = Map<String, dynamic>.from(m);
+            final id = map['id']?.toString() ?? '';
+            final existing = _chats.where((c) => c.id == id).firstOrNull;
+            return ChatThread(
+              id: id,
+              itemId: (map['item_id'] ?? '').toString(),
+              itemTitle: (map['item_title'] ?? 'Rental Item').toString(),
+              itemCategory: (map['item_category'] ?? '').toString(),
+              itemPrice: (map['item_price'] as num?)?.round() ?? 0,
+              itemPriceUnit: (map['item_price_unit'] ?? 'day').toString(),
+              itemLocation: (map['item_location'] ?? '').toString(),
+              itemEmoji: (map['item_emoji'] ?? '📦').toString(),
+              itemImageUrls: const [],
+              renterId: (map['renter_id'] ?? '').toString(),
+              ownerId: (map['owner_id'] ?? '').toString(),
+              contactId: (map['contact_id'] ?? '').toString(),
+              contactName: (map['contact_name'] ?? 'BaantLo User').toString(),
+              contactAvatarUrl: map['contact_avatar_url']?.toString(),
+              contactSector: (map['contact_sector'] ?? '').toString(),
+              contactRating: (map['contact_rating'] as num?)?.toDouble() ?? 5.0,
+              whatsapp: (map['whatsapp'] ?? '').toString(),
+              unread: (map['unread'] as num?)?.toInt() ?? 0,
+              time: (map['time'] ?? '').toString(),
+              lastMessage: (map['last_message'] ?? '').toString(),
+              messages: existing != null ? List.of(existing.messages) : [],
+            );
+          }).toList();
+          if (cachedThreads.isNotEmpty) {
+            _chats = cachedThreads;
+            loadedFromCache = true;
+            isLoadingChats = false;
+            notifyListeners();
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!isOnline && loadedFromCache) {
+      if (current()) {
+        isLoadingChats = false;
+        notifyListeners();
+      }
+      return;
+    }
+
     try {
       // Wait for any in-flight markChatAsRead updates so unread counts don't
       // race and reappear when navigating back to the Messages list.
@@ -584,8 +645,42 @@ class BaantLoState extends ChangeNotifier {
         }
       }
       _chats = fetched;
+      if (_dbReady) {
+        final serialized = jsonEncode(
+          fetched
+              .map((t) => {
+                    'id': t.id,
+                    'item_id': t.itemId,
+                    'item_title': t.itemTitle,
+                    'item_category': t.itemCategory,
+                    'item_price': t.itemPrice,
+                    'item_price_unit': t.itemPriceUnit,
+                    'item_location': t.itemLocation,
+                    'item_emoji': t.itemEmoji,
+                    'renter_id': t.renterId,
+                    'owner_id': t.ownerId,
+                    'contact_id': t.contactId,
+                    'contact_name': t.contactName,
+                    'contact_avatar_url': t.contactAvatarUrl,
+                    'contact_sector': t.contactSector,
+                    'contact_rating': t.contactRating,
+                    'whatsapp': t.whatsapp,
+                    'unread': t.unread,
+                    'time': t.time,
+                    'last_message': t.lastMessage,
+                  })
+              .toList(),
+        );
+        await _db.setMeta('cached_chats_$uid', serialized);
+      }
     } catch (e) {
-      if (current()) chatsError = SupabaseService.formatError(e);
+      if (current()) {
+        if (loadedFromCache) {
+          chatsError = null;
+        } else {
+          chatsError = SupabaseService.formatError(e);
+        }
+      }
     } finally {
       if (current()) {
         isLoadingChats = false;
@@ -1352,6 +1447,62 @@ class BaantLoState extends ChangeNotifier {
       }
     }
 
+    Future<void> cacheThreadMessages(String id, List<ChatMessage> msgs) async {
+      if (!_dbReady) return;
+      try {
+        final recent = msgs.length > 50 ? msgs.sublist(msgs.length - 50) : msgs;
+        final payload = jsonEncode(
+          recent
+              .where((m) => !m.isPending && !m.isFailed)
+              .map((m) => {
+                    'id': m.id,
+                    'sender_id': m.senderId,
+                    'is_me': m.isMe,
+                    'text': m.text,
+                    'time': m.time,
+                    'is_read': m.isRead,
+                  })
+              .toList(),
+        );
+        await _db.setMeta('cached_msgs_$id', payload);
+      } catch (_) {}
+    }
+
+    // Load cached messages first so conversations open immediately offline.
+    try {
+      await _db.init();
+      _dbReady = true;
+      final thread = activeChatOrNull;
+      if (thread != null && visible()) {
+        final raw = await _db.getMeta('cached_msgs_$chatId');
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is List) {
+            final cachedMsgs = decoded.whereType<Map>().map((m) {
+              final map = Map<String, dynamic>.from(m);
+              return ChatMessage(
+                id: (map['id'] ?? '').toString(),
+                senderId: (map['sender_id'] ?? '').toString(),
+                isMe: map['is_me'] == true,
+                text: (map['text'] ?? '').toString(),
+                time: (map['time'] ?? '').toString(),
+                isRead: map['is_read'] == true,
+              );
+            }).toList();
+            if (cachedMsgs.isNotEmpty) {
+              thread.messages
+                ..clear()
+                ..addAll(cachedMsgs);
+            }
+          }
+        }
+        await _appendPendingMessagesToThread(thread);
+        notifyListeners();
+      }
+    } catch (_) {}
+
+    if (!isOnline) return;
+
     try {
       final messages = await _chatService.fetchMessages(chatId);
       if (!visible()) return;
@@ -1360,6 +1511,7 @@ class BaantLoState extends ChangeNotifier {
         ..clear()
         ..addAll(messages);
       await _appendPendingMessagesToThread(thread);
+      unawaited(cacheThreadMessages(chatId, messages));
       notifyListeners();
       if (!visible()) return;
       _activeChatChannel = _chatService.subscribeToMessages(
@@ -1371,6 +1523,7 @@ class BaantLoState extends ChangeNotifier {
           thread.messages.add(msg);
           thread.lastMessage = msg.text;
           thread.time = msg.time;
+          unawaited(cacheThreadMessages(chatId, thread.messages));
           notifyListeners();
           if (!msg.isMe) unawaited(markRead());
         },
