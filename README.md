@@ -1,6 +1,12 @@
 # BaantLo 🏠
 
-> Jo pada hai, BaantLo!
+> jo paas hai, wo baant lo
+
+## Local setup
+
+Copy `.env.example` to `.env.public` and fill in the Supabase URL and publishable key. Flutter packages this file in every app build. Keep database passwords and service credentials out of it. The private `.env` file is never required by Flutter.
+
+Run `flutter pub get` and `flutter run -d chrome`. Apply migrations in order, including `supabase/migrations/006_marketplace_integrity.sql`, before enabling listing removal. Run `flutter test` for the mocked client suite.
 
 BaantLo is a Flutter-based peer-to-peer rental marketplace that allows people to rent out items they own but rarely use, while helping others access those items at affordable rental prices.
 

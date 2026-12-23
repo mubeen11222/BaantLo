@@ -1,206 +1,119 @@
 import 'package:flutter/material.dart';
+
 import '../models/rental_models.dart';
 import '../theme/app_theme.dart';
 import 'listing_image.dart';
 
 class RentalItemCard extends StatelessWidget {
   final RentalItem item;
-  final RentalCategory category;
+  final double distanceKm;
   final VoidCallback onTap;
 
   const RentalItemCard({
     super.key,
     required this.item,
-    required this.category,
+    required this.distanceKm,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
+    final src = item.imageUrls.firstOrNull;
+    final backdrop = item.category == 'tools' ? AppColors.sand : AppColors.mist;
+    final cutout =
+        src == 'assets/drill.jpeg' ||
+        src == 'assets/dig.jpg' ||
+        src == 'assets/headphones.jpg';
+    final image = ListingImage(
+      source: src,
+      fallbackEmoji: item.emoji,
+      emojiSize: 40,
+      fit: cutout ? BoxFit.contain : BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+    );
+    return Semantics(
+      button: true,
       child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              // Thumbnail Emoji Box
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Stack(
-                  children: [
-                    if (item.imageUrls.isNotEmpty)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(11),
-                        child: ListingImage(
-                          source: item.imageUrls.first,
-                          fallbackEmoji: item.emoji,
-                          emojiSize: 32,
-                          width: 80,
-                          height: 80,
-                        ),
-                      )
-                    else
-                      Center(
-                        child: Text(
-                          item.emoji,
-                          style: const TextStyle(fontSize: 32),
-                        ),
-                      ),
-                    if (item.isMine)
-                      Positioned(
-                        top: 4,
-                        left: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.accent,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'YOURS',
-                            style: TextStyle(
-                              fontSize: 8,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: ColoredBox(
+                  color: backdrop,
+                  child: SizedBox.expand(
+                    child: cutout
+                        ? Padding(
+                            padding: const EdgeInsets.all(15),
+                            child: ColorFiltered(
+                              colorFilter: ColorFilter.mode(
+                                backdrop,
+                                BlendMode.multiply,
+                              ),
+                              child: image,
                             ),
-                          ),
-                        ),
-                      ),
-                  ],
+                          )
+                        : image,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              // Details
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primary,
+                letterSpacing: -.35,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              "${item.sector.split(',').first} · ${distanceKm.toStringAsFixed(1)} km away",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.2,
+                color: AppColors.muted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  text: formatPKR(item.price),
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.secondaryOpacity(0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              category.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.secondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '📍 ${item.distance} km',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primaryOpacity(0.55),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    TextSpan(
+                      text: ' / ${item.priceUnit}',
                       style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                        color: AppColors.muted,
+                        letterSpacing: 0,
                       ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      item.sector,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.primaryOpacity(0.60),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        RichText(
-                          text: TextSpan(
-                            style: const TextStyle(fontFamily: 'Inter'),
-                            children: [
-                              TextSpan(
-                                text: formatPKR(item.price),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              TextSpan(
-                                text: '/day',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.primaryOpacity(0.50),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.accentOpacity(0.30),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '★ ${item.rating.toStringAsFixed(1)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
+                style: const TextStyle(
+                  fontSize: 17,
+                  height: 1.2,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.5,
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -212,25 +125,22 @@ class EmptyItemsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Column(
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 32, horizontal: 12),
+      child: Column(
         children: [
-          Text('🔍', style: TextStyle(fontSize: 28)),
-          SizedBox(height: 6),
+          Icon(Icons.search_off_rounded, size: 36, color: AppColors.muted),
+          SizedBox(height: 10),
           Text(
             'No matching items found',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primary,
-            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Try another area, category or search term.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppColors.muted),
           ),
         ],
       ),

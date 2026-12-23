@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// BaantLo brand color palette matching `designs/baantlo_mobile_app_ui_prototype.html`.
+/// Margalla palette shared by the marketplace and its illustrated headers.
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF173F35);
+  static const Color primary = Color(0xFF103E34);
   static const Color primaryDark = Color(0xFF102D26);
   static const Color secondary = Color(0xFF2E7D5B);
   static const Color secondaryDark = Color(0xFF236247);
-  static const Color background = Color(0xFFF4F5EF);
+  static const Color background = Color(0xFFFAF9F4);
   static const Color outerCanvas = Color(0xFFE9EBE3);
   static const Color border = Color(0xFFE5E7DF);
-  static const Color accent = Color(0xFFF2B66D);
+  static const Color accent = Color(0xFFFFBD62);
+  static const Color cream = Color(0xFFFFF3D9);
+  static const Color muted = Color(0xFF556B64);
+  static const Color sand = Color(0xFFEEE9DF);
+  static const Color mist = Color(0xFFE3EAE2);
+  static const Color distantHills = Color(0xFF82B59A);
+  static const Color middleHills = Color(0xFF47967D);
+  static const Color nearHills = Color(0xFF22695A);
+  static const Color mosqueShade = Color(0xFF98C4AE);
+  static const Color mosqueLight = Color(0xFFC7E3CB);
   static const Color accentDark = Color(0xFFE5A352);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color frameBezel = Color(0xFF112A24);
@@ -49,7 +58,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
-      fontFamily: 'Inter',
+      fontFamily: 'DM Sans',
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.primary,

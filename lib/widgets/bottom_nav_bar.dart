@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -36,8 +37,8 @@ class BaantLoBottomNav extends StatelessWidget {
                 onTap: () => onSelectTab(AppTab.home),
               ),
               _NavItem(
-                icon: Icons.location_on_outlined,
-                activeIcon: Icons.location_on_rounded,
+                icon: Icons.map_outlined,
+                activeIcon: Icons.map_rounded,
                 label: 'Map',
                 isActive: activeTab == AppTab.map,
                 onTap: () => onSelectTab(AppTab.map),
@@ -51,12 +52,15 @@ class BaantLoBottomNav extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: 7),
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: Text(
-                        'Rent Out',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Rent Out',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -86,7 +90,7 @@ class BaantLoBottomNav extends StatelessWidget {
   }
 }
 
-/// Prominent raised center '+' button (#F2B66D bg, #173F35 icon, 4px white border).
+/// Raised Rent Out action.
 class CenterRentOutFab extends StatelessWidget {
   final VoidCallback onTap;
 
@@ -100,15 +104,14 @@ class CenterRentOutFab extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          width: 56,
-          height: 56,
+          width: 48,
+          height: 48,
           decoration: BoxDecoration(
             color: AppColors.accent,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white, width: 4),
+            borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primaryOpacity(0.22),
+                color: AppColors.primaryOpacity(0.12),
                 blurRadius: 12,
                 offset: const Offset(0, 5),
               ),
@@ -144,7 +147,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? AppColors.primary : AppColors.primaryOpacity(0.45);
+    final color = isActive ? AppColors.primary : AppColors.muted;
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -157,11 +160,7 @@ class _NavItem extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(
-                    isActive ? activeIcon : icon,
-                    size: 22,
-                    color: color,
-                  ),
+                  Icon(isActive ? activeIcon : icon, size: 22, color: color),
                   if (badgeCount > 0)
                     Positioned(
                       top: -5,
@@ -191,12 +190,17 @@ class _NavItem extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                  color: color,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
                 ),
               ),
             ],

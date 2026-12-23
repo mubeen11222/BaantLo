@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/load_error.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/whatsapp_sheet.dart';
@@ -63,6 +64,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       _scrollToBottom();
     } catch (e) {
       if (mounted) {
+        if (_messageController.text.isEmpty) _messageController.text = text;
         widget.onShowToast(e.toString());
       }
     }
@@ -122,7 +124,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
                         ),
@@ -132,7 +134,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.secondary,
                         ),
@@ -142,7 +144,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
-                  onPressed: () => widget.onOpenWhatsApp(
+                  onPressed: !hasWhatsAppNumber(chat.whatsapp) ? null : () => widget.onOpenWhatsApp(
                     WhatsAppSheetData(
                       owner: chat.contactName,
                       number: chat.whatsapp,
@@ -173,7 +175,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
           // Messages List
           Expanded(
-            child: ListView.separated(
+            child: widget.appState.threadError != null
+              ? Center(child: LoadError(subject: 'messages', retry: () => widget.appState.openChatThread(chat.id)))
+              : ListView.separated(
               controller: _scrollController,
               padding: const EdgeInsets.all(16),
               itemCount: chat.messages.length,

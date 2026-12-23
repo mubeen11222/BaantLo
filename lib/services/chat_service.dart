@@ -49,7 +49,7 @@ class ChatService {
           renterId: renterId,
           ownerId: ownerId,
           contactName: (otherProfile?['full_name'] ?? 'BaantLo User').toString(),
-          whatsapp: (otherProfile?['phone'] ?? '+92 300 0000000').toString(),
+          whatsapp: (otherProfile?['phone'] ?? '').toString(),
           unread: (unreadRows as List).length,
           time: lastAt != null ? formatTimeShort(lastAt.toLocal()) : 'Now',
           lastMessage: (row['last_message'] ?? '').toString(),

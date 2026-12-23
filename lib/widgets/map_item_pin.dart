@@ -1,62 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Maps a BaantLo category id or name to a crisp Material icon for map pins
-/// and category badges.
-IconData categoryIconFor(String category) {
-  final normalized = category.trim().toLowerCase();
-
-  if (normalized.contains('tool') ||
-      normalized.contains('drill') ||
-      normalized.contains('hardware') ||
-      normalized.contains('power')) {
-    return Icons.handyman_rounded;
-  }
-  if (normalized.contains('car') ||
-      normalized.contains('bike') ||
-      normalized.contains('vehicle') ||
-      normalized.contains('auto')) {
-    return Icons.directions_car_rounded;
-  }
-  if (normalized.contains('camera') ||
-      normalized.contains('dslr') ||
-      normalized.contains('photo') ||
-      normalized == 'devices') {
-    return Icons.photo_camera_rounded;
-  }
-  if (normalized.contains('electronic') ||
-      normalized.contains('gadget') ||
-      normalized.contains('laptop') ||
-      normalized.contains('tech')) {
-    return Icons.devices_rounded;
-  }
-  if (normalized.contains('speaker') ||
-      normalized.contains('audio') ||
-      normalized.contains('projector') ||
-      normalized.contains('sound') ||
-      normalized.contains('music')) {
-    return Icons.speaker_rounded;
-  }
-  if (normalized.contains('camp') ||
-      normalized.contains('tent') ||
-      normalized.contains('outdoor') ||
-      normalized.contains('hiking')) {
-    return Icons.festival_rounded;
-  }
-  if (normalized.contains('sport') ||
-      normalized.contains('fitness') ||
-      normalized.contains('gym') ||
-      normalized.contains('cricket')) {
-    return Icons.sports_soccer_rounded;
-  }
-  if (normalized.contains('ladder') ||
-      normalized.contains('home') ||
-      normalized.contains('furniture')) {
-    return Icons.stairs_rounded;
-  }
-
-  return Icons.inventory_2_rounded;
-}
+import 'listing_icons.dart';
 
 /// Interactive circular category icon marker used on BaantLo's map.
 ///
@@ -64,6 +9,7 @@ IconData categoryIconFor(String category) {
 /// - Selected: scaled ~1.2x with `#F2B66D` (Accent) background and `#173F35` icon.
 class MapItemPin extends StatelessWidget {
   final String category;
+  final String title;
   final bool isSelected;
   final VoidCallback onTap;
   final String? semanticLabel;
@@ -71,6 +17,7 @@ class MapItemPin extends StatelessWidget {
   const MapItemPin({
     super.key,
     required this.category,
+    this.title = '',
     required this.isSelected,
     required this.onTap,
     this.semanticLabel,
@@ -127,7 +74,7 @@ class MapItemPin extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: Icon(
-                  categoryIconFor(category),
+                  listingIconFor(title, category),
                   size: 20,
                   color: iconColor,
                 ),

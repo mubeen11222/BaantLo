@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../widgets/margalla_skyline.dart';
+import '../widgets/load_error.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -13,39 +15,16 @@ class ChatListScreen extends StatelessWidget {
 
     return Column(
       children: [
-        // Sticky Header
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(bottom: BorderSide(color: AppColors.border)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Messages',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Chat in-app or switch to WhatsApp anytime',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.primaryOpacity(0.60),
-                ),
-              ),
-            ],
-          ),
+        const MargallaHeading(
+          title:'Messages',
+          subtitle:'Your rental conversations',
+          trailing: Icon(Icons.forum_outlined, size:28,color:AppColors.accent),
         ),
         // Chat Conversations
         Expanded(
-          child: appState.isLoadingChats && chats.isEmpty
+          child: appState.chatsError != null
+              ? Center(child: LoadError(subject: 'conversations', retry: appState.loadChats))
+              : appState.isLoadingChats
               ? const Center(
                   child: CircularProgressIndicator(color: AppColors.primary),
                 )
@@ -57,7 +36,7 @@ class ChatListScreen extends StatelessWidget {
                           'No conversations yet. Tap "Chat in App" on any listing to start messaging!',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 14,
                             color: AppColors.primaryOpacity(0.65),
                           ),
                         ),
@@ -68,10 +47,8 @@ class ChatListScreen extends StatelessWidget {
                       itemCount: chats.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
-                        final chat = chats[index];
-                        final lastMsg = chat.messages.isNotEmpty
-                            ? chat.messages.last.text
-                            : chat.lastMessage;
+              final chat = chats[index];
+              final lastMsg = chat.lastMessage;
 
               return Material(
                 color: AppColors.surface,
@@ -119,7 +96,7 @@ class ChatListScreen extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.w800,
                                         color: AppColors.primary,
                                       ),
@@ -129,7 +106,7 @@ class ChatListScreen extends StatelessWidget {
                                   Text(
                                     chat.time,
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: AppColors.primaryOpacity(0.50),
                                     ),
                                   ),
@@ -141,7 +118,7 @@ class ChatListScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.secondary,
                                 ),
@@ -152,7 +129,7 @@ class ChatListScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 14,
                                   color: AppColors.primaryOpacity(0.65),
                                 ),
                               ),
@@ -172,7 +149,7 @@ class ChatListScreen extends StatelessWidget {
                             child: Text(
                               '${chat.unread}',
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primary,
                               ),

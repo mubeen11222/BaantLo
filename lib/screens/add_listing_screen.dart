@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../widgets/margalla_skyline.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -307,48 +308,14 @@ class _AddListingScreenState extends State<AddListingScreen> {
 
     return Column(
       children: [
-        // Sticky Header
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(bottom: BorderSide(color: AppColors.border)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isEditing ? 'Edit Rental Listing' : 'List an Item for Rent',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Jo pada hai, BaantLo — earn daily in PKR',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.primaryOpacity(0.60),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isEditing)
-                TextButton(
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => widget.appState.navigateTab(AppTab.profile),
-                  child: const Text('Cancel'),
-                ),
-            ],
-          ),
+        MargallaHeading(
+          title:isEditing ? 'Edit listing' : 'Rent out an item',
+          subtitle:'Jo paas hai, wo baant lo',
+          trailing: isEditing ? TextButton(
+            style: TextButton.styleFrom(foregroundColor:AppColors.cream),
+            onPressed: _isSubmitting ? null : () => widget.appState.navigateTab(AppTab.profile),
+            child: const Text('Cancel'),
+          ) : null,
         ),
         // Form Body
         Expanded(
@@ -515,7 +482,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                             )
                           : Column(
                               children: [
-                                const Text('📷', style: TextStyle(fontSize: 24)),
+                                const Icon(Icons.add_a_photo_outlined, size:30, color:AppColors.primary),
                                 const SizedBox(height: 4),
                                 const Text(
                                   'Tap to pick or take item photos',
@@ -563,7 +530,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.primary,
-                              fontFamily: 'Inter',
+                              fontFamily: 'DM Sans',
                             ),
                             decoration: const InputDecoration(
                               contentPadding: EdgeInsets.symmetric(
@@ -732,7 +699,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.primary,
-                    fontFamily: 'Inter',
+                    fontFamily: 'DM Sans',
                   ),
                   decoration: const InputDecoration(
                     contentPadding: EdgeInsets.symmetric(

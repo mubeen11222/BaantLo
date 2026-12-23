@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/rental_models.dart';
 import '../services/auth_service.dart';
@@ -43,7 +44,9 @@ class BaantLoState extends ChangeNotifier {
   final ListingService _listingService = ListingService();
   final StorageService _storageService = StorageService();
   final BookingService _bookingService = BookingService();
-  final ChatService _chatService = ChatService();
+  final ChatService _chatService;
+  int _threadGeneration = 0;
+  String? threadError;
 
   StreamSubscription<AuthState>? _authSub;
   RealtimeChannel? _activeChatChannel;
@@ -60,6 +63,16 @@ class BaantLoState extends ChangeNotifier {
   bool isLoadingProfile = false;
   String? itemsError;
   String? chatsError;
+  String? listingsError;
+  String? bookingsError;
+  String? profileError;
+  bool isLoadingListings = false;
+  bool isLoadingBookings = false;
+  int _itemsRequest = 0;
+  int _listingsRequest = 0;
+  int _bookingsRequest = 0;
+  int _chatsRequest = 0;
+  int _profileRequest = 0;
 
   AppScreen screen = AppScreen.home;
   AppTab activeTab = AppTab.home;
@@ -74,14 +87,23 @@ class BaantLoState extends ChangeNotifier {
   String selectedMapPinId = '';
   String? activeChatId;
   ProfileTab profileTab = ProfileTab.listings;
-  bool isGuestMode = false;
 
-  BaantLoState() {
+  BaantLoState({ChatService? chatService}) : _chatService = chatService ?? ChatService() {
     _authSub = _authService.authStateChanges.listen((state) {
       if (state.session != null) {
-        isGuestMode = false;
         refreshAll();
       } else {
+        if (screen == AppScreen.add ||
+            screen == AppScreen.chat ||
+            screen == AppScreen.chatThread) {
+          screen = AppScreen.home;
+          activeTab = AppTab.home;
+        }
+        editingItem = null;
+        if (state.event == AuthChangeEvent.signedOut) {
+          _items = [];
+          loadItems();
+        }
         _currentProfile = null;
         _myListings = [];
         _myBookings = [];
@@ -96,6 +118,11 @@ class BaantLoState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _itemsRequest++;
+    _listingsRequest++;
+    _bookingsRequest++;
+    _chatsRequest++;
+    _profileRequest++;
     _authSub?.cancel();
     _unsubscribeActiveChat();
     super.dispose();
@@ -128,95 +155,122 @@ class BaantLoState extends ChangeNotifier {
   }
 
   Future<void> loadItems() async {
+    final request = ++_itemsRequest;
     isLoadingItems = true;
     itemsError = null;
     notifyListeners();
     try {
-      _items = await _listingService.fetchAvailableItems();
-      if (_items.isNotEmpty &&
-          (selectedMapPinId.isEmpty ||
-              !_items.any((i) => i.id == selectedMapPinId))) {
-        selectedMapPinId = _items.first.id;
-      }
+      final items = await _listingService.fetchAvailableItems();
+      if (request != _itemsRequest) return;
+      _items = items;
+      if (selectedMapItemOrNull == null) selectedMapPinId = '';
     } catch (e) {
-      itemsError = SupabaseService.formatError(e);
+      if (request == _itemsRequest) itemsError = SupabaseService.formatError(e);
     } finally {
-      isLoadingItems = false;
-      notifyListeners();
+      if (request == _itemsRequest) {
+        isLoadingItems = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> loadProfile() async {
-    if (!isAuthenticated) return;
+    final uid = currentUserId;
+    if (uid == null) return;
+    final request = ++_profileRequest;
+    bool current() => request == _profileRequest && uid == currentUserId;
     isLoadingProfile = true;
+    profileError = null;
     notifyListeners();
     try {
-      _currentProfile = await _authService.fetchCurrentProfile();
-    } catch (_) {
-      // Handled gracefully in ProfileScreen
+      final result = await _authService.fetchCurrentProfile();
+      if (current()) _currentProfile = result;
+    } catch (e) {
+      if (current()) profileError = SupabaseService.formatError(e);
     } finally {
-      isLoadingProfile = false;
-      notifyListeners();
+      if (current()) {
+        isLoadingProfile = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> loadMyListings() async {
     final uid = currentUserId;
     if (uid == null) return;
+    final request = ++_listingsRequest;
+    bool current() => request == _listingsRequest && uid == currentUserId;
+    isLoadingListings = true;
+    listingsError = null;
+    notifyListeners();
     try {
-      _myListings = await _listingService.fetchMyListings(uid);
-      notifyListeners();
-    } catch (_) {}
+      final result = await _listingService.fetchMyListings(uid);
+      if (current()) _myListings = result;
+    } catch (e) {
+      if (current()) listingsError = SupabaseService.formatError(e);
+    } finally {
+      if (current()) {
+        isLoadingListings = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> loadBookings() async {
-    if (!isAuthenticated) return;
+    final uid = currentUserId;
+    if (uid == null) return;
+    final request = ++_bookingsRequest;
+    bool current() => request == _bookingsRequest && uid == currentUserId;
+    isLoadingBookings = true;
+    bookingsError = null;
+    notifyListeners();
     try {
       final results = await Future.wait([
         _bookingService.fetchMyBookings(),
         _bookingService.fetchIncomingRequests(),
       ]);
+      if (!current()) return;
       _myBookings = results[0];
       _incomingRequests = results[1];
-      notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      if (current()) bookingsError = SupabaseService.formatError(e);
+    } finally {
+      if (current()) {
+        isLoadingBookings = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> loadChats() async {
-    if (!isAuthenticated) return;
+    final uid = currentUserId;
+    if (uid == null) return;
+    final request = ++_chatsRequest;
+    bool current() => request == _chatsRequest && uid == currentUserId;
     isLoadingChats = true;
     chatsError = null;
     notifyListeners();
     try {
       final fetched = await _chatService.fetchMyChats();
-      // Preserve loaded messages for any active chat
+      if (!current()) return;
       for (final thread in fetched) {
         final existing = _chats.where((c) => c.id == thread.id).firstOrNull;
-        if (existing != null && existing.messages.isNotEmpty) {
-          thread.messages.addAll(existing.messages);
-        }
+        if (existing != null) thread.messages.addAll(existing.messages);
       }
       _chats = fetched;
     } catch (e) {
-      chatsError = SupabaseService.formatError(e);
+      if (current()) chatsError = SupabaseService.formatError(e);
     } finally {
-      isLoadingChats = false;
-      notifyListeners();
+      if (current()) {
+        isLoadingChats = false;
+        notifyListeners();
+      }
     }
-  }
-
-  void enterGuestMode() {
-    isGuestMode = true;
-    loadItems();
-    notifyListeners();
   }
 
   Future<void> signOut() async {
     await _authService.signOut();
-    isGuestMode = false;
-    screen = AppScreen.home;
-    activeTab = AppTab.home;
-    notifyListeners();
+    navigateTab(AppTab.home);
   }
 
   Future<void> updateProfile({
@@ -245,19 +299,35 @@ class BaantLoState extends ChangeNotifier {
     );
   }
 
+  LatLng get referenceCenter =>
+      LocationCoordinates.lookupSector(_currentProfile?.sector ?? '') ??
+      LocationCoordinates.defaultCenter;
+
+  LatLng itemPoint(RentalItem item) => LocationCoordinates.resolveForItem(
+    latitude: item.latitude,
+    longitude: item.longitude,
+    sector: item.sector,
+    seed: item.id,
+  );
+
+  double distanceKm(RentalItem item) =>
+      LocationCoordinates.distanceKm(referenceCenter, itemPoint(item));
+
+  Iterable<RentalItem> get itemsInLocation {
+    final filter = selectedLocationFilter;
+    if (filter == TwinCitiesLocations.allFilterLabel) return _items;
+    final area = filter.split(',').first.trim().toLowerCase();
+    return _items.where((item) =>
+      item.sector.split(',').first.trim().toLowerCase() == area ||
+      item.sector.toLowerCase().contains(filter.toLowerCase()));
+  }
+
   int countItemsInCategory(String catId) =>
-      _items.where((item) => item.category == catId).length;
+      itemsInLocation.where((item) => item.category == catId).length;
 
   List<RentalItem> get filteredHomeItems {
     final q = searchQuery.trim().toLowerCase();
-    final locFilter = selectedLocationFilter;
-    final filterByLoc = locFilter != TwinCitiesLocations.allFilterLabel;
-
-    return _items.where((item) {
-      if (filterByLoc &&
-          !item.sector.toLowerCase().contains(locFilter.toLowerCase())) {
-        return false;
-      }
+    final matches = itemsInLocation.where((item) {
       if (q.isEmpty) return true;
       final catName = getCategoryMeta(item.category).name.toLowerCase();
       return item.title.toLowerCase().contains(q) ||
@@ -265,21 +335,19 @@ class BaantLoState extends ChangeNotifier {
           item.description.toLowerCase().contains(q) ||
           catName.contains(q);
     }).toList();
-  }
-
-  List<RentalItem> get sortedCategoryItems {
-    final list =
-        _items.where((item) => item.category == selectedCategoryId).toList();
     switch (categorySort) {
       case CategorySort.nearest:
-        list.sort((a, b) => a.distance.compareTo(b.distance));
+        matches.sort((a,b) => distanceKm(a).compareTo(distanceKm(b)));
       case CategorySort.lowest:
-        list.sort((a, b) => a.price.compareTo(b.price));
+        matches.sort((a,b) => a.price.compareTo(b.price));
       case CategorySort.top:
-        list.sort((a, b) => b.rating.compareTo(a.rating));
+        matches.sort((a,b) => b.rating.compareTo(a.rating));
     }
-    return list;
+    return matches;
   }
+
+  List<RentalItem> get sortedCategoryItems => filteredHomeItems
+      .where((item) => item.category == selectedCategoryId).toList();
 
   RentalItem? get selectedItemOrNull {
     if (_items.isEmpty && _myListings.isEmpty) return null;
@@ -289,7 +357,7 @@ class BaantLoState extends ChangeNotifier {
     for (final i in _myListings) {
       if (i.id == selectedItemId) return i;
     }
-    return _items.isNotEmpty ? _items.first : _myListings.first;
+    return null;
   }
 
   RentalItem? get selectedMapItemOrNull {
@@ -297,7 +365,7 @@ class BaantLoState extends ChangeNotifier {
     for (final i in _items) {
       if (i.id == selectedMapPinId) return i;
     }
-    return _items.first;
+    return null;
   }
 
   ChatThread? get activeChatOrNull {
@@ -305,10 +373,11 @@ class BaantLoState extends ChangeNotifier {
     for (final c in _chats) {
       if (c.id == activeChatId) return c;
     }
-    return _chats.first;
+    return null;
   }
 
   void navigateTab(AppTab tab) {
+    _unsubscribeActiveChat();
     if (tab != AppTab.add) {
       editingItem = null;
     }
@@ -344,7 +413,6 @@ class BaantLoState extends ChangeNotifier {
 
   void openCategory(String catId) {
     selectedCategoryId = catId;
-    categorySort = CategorySort.nearest;
     screen = AppScreen.category;
     notifyListeners();
   }
@@ -475,12 +543,13 @@ class BaantLoState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteListing(String itemId) async {
-    await _listingService.deleteListing(itemId);
+  Future<String> deleteListing(String itemId) async {
+    final result = await _listingService.deleteListing(itemId);
     await Future.wait([loadItems(), loadMyListings()]);
     if (screen == AppScreen.detail && selectedItemId == itemId) {
       goBack();
     }
+    return result;
   }
 
   Future<BookingRecord> createBooking({
@@ -509,7 +578,12 @@ class BaantLoState extends ChangeNotifier {
   }
 
   Future<void> startChatWithItem(RentalItem item) async {
+    final generation = _threadGeneration;
     final thread = await _chatService.getOrCreateChat(item: item);
+    if (generation != _threadGeneration || screen != AppScreen.detail ||
+        selectedItemId != item.id || !isAuthenticated) {
+      return;
+    }
     final idx = _chats.indexWhere((c) => c.id == thread.id);
     if (idx == -1) {
       _chats.insert(0, thread);
@@ -526,35 +600,54 @@ class BaantLoState extends ChangeNotifier {
     screen = AppScreen.chatThread;
     notifyListeners();
 
-    final messages = await _chatService.fetchMessages(chatId);
-    final idx = _chats.indexWhere((c) => c.id == chatId);
-    if (idx != -1) {
-      _chats[idx].messages
+    final generation = _threadGeneration;
+    bool visible() => generation == _threadGeneration &&
+        screen == AppScreen.chatThread && activeChatId == chatId &&
+        activeChatOrNull != null && isAuthenticated;
+
+    Future<void> markRead() async {
+      if (!visible()) return;
+      try {
+        await _chatService.markChatAsRead(chatId);
+        if (visible()) {
+          activeChatOrNull!.unread = 0;
+          notifyListeners();
+        }
+      } catch (e) {
+        if (visible()) {
+          threadError = SupabaseService.formatError(e);
+          notifyListeners();
+        }
+      }
+    }
+
+    try {
+      final messages = await _chatService.fetchMessages(chatId);
+      if (!visible()) return;
+      activeChatOrNull!.messages
         ..clear()
         ..addAll(messages);
-      _chats[idx].unread = 0;
-    }
-    notifyListeners();
-
-    await _chatService.markChatAsRead(chatId);
-
-    _activeChatChannel = _chatService.subscribeToMessages(
-      chatId: chatId,
-      onNewMessage: (msg) {
-        final chatIdx = _chats.indexWhere((c) => c.id == chatId);
-        if (chatIdx == -1) return;
-        final exists = _chats[chatIdx].messages.any((m) => m.id == msg.id);
-        if (!exists) {
-          _chats[chatIdx].messages.add(msg);
-          _chats[chatIdx].lastMessage = msg.text;
-          _chats[chatIdx].time = msg.time;
+      notifyListeners();
+      if (!visible()) return;
+      _activeChatChannel = _chatService.subscribeToMessages(
+        chatId: chatId,
+        onNewMessage: (msg) {
+          if (!visible()) return;
+          final thread = activeChatOrNull!;
+          if (thread.messages.any((m) => m.id == msg.id)) return;
+          thread.messages.add(msg);
+          thread.lastMessage = msg.text;
+          thread.time = msg.time;
           notifyListeners();
-          if (!msg.isMe) {
-            _chatService.markChatAsRead(chatId);
-          }
-        }
-      },
-    );
+          if (!msg.isMe) unawaited(markRead());
+        },
+      );
+      await markRead();
+    } catch (e) {
+      if (!visible()) return;
+      threadError = SupabaseService.formatError(e);
+      notifyListeners();
+    }
   }
 
   Future<void> sendChatMessage(String rawText) async {
@@ -579,6 +672,9 @@ class BaantLoState extends ChangeNotifier {
   }
 
   void _unsubscribeActiveChat() {
+    _threadGeneration++;
+    activeChatId = null;
+    threadError = null;
     final ch = _activeChatChannel;
     if (ch != null) {
       _chatService.unsubscribe(ch);

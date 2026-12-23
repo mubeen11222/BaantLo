@@ -25,11 +25,21 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans.ttf
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces.ttf
+        - asset: assets/fonts/Fraunces-Italic.ttf
+          style: italic
+
   assets:
+    - assets/fonts/OFL-DMSans.txt
+    - assets/fonts/OFL-Fraunces.txt
     - assets/images/baantlo_logo.png
-    - assets/headphones.jpg
-    - assets/drill.jpeg
-    - assets/dig.jpg
+    - assets/listings/
     - assets/citycar.jpeg
     - assets/ladder.jpeg
-    - .env
+    - .env.public

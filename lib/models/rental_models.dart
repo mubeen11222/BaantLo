@@ -139,12 +139,8 @@ class RentalItem {
               map['owner_name'] ??
               'BaantLo Member')
           .toString(),
-      whatsapp: (ownerProfile?['phone'] ??
-              map['whatsapp'] ??
-              '+92 300 0000000')
-          .toString(),
-      responseTime:
-          (map['response_time'] ?? 'Usually replies in 15 mins').toString(),
+      whatsapp: currentUserId == null ? '' : (ownerProfile?['phone'] ?? '').toString(),
+      responseTime: (map['response_time'] ?? '').toString(),
       condition: (map['condition'] ?? 'Good').toString(),
       description: (map['description'] ?? '').toString(),
       emoji: (map['emoji'] ?? fallbackEmoji ?? '📦').toString(),

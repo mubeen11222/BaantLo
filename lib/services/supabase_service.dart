@@ -17,6 +17,12 @@ class SupabaseService {
       return error.message;
     }
     if (error is PostgrestException) {
+      if (error.code == '23P01') {
+        return 'These dates overlap with an existing booking.';
+      }
+      if (error.code == 'PGRST202' && error.message.contains('remove_listing')) {
+        return 'Safe removal is unavailable until database update 006 is installed. You can pause this listing instead.';
+      }
       if (error.code == '42501') {
         return 'Permission denied (42501): ${error.message}. Run supabase/migrations/005_fix_permissions_and_seed.sql in Supabase SQL Editor.';
       }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/load_error.dart';
 import '../data/app_state.dart';
 import '../models/rental_models.dart';
 import '../services/storage_service.dart';
@@ -134,6 +135,9 @@ class ProfileScreen extends StatelessWidget {
     final myBookings = appState.myBookings;
     final incomingRequests = appState.incomingRequests;
     final tab = appState.profileTab;
+    final showingListings = tab == ProfileTab.listings;
+    final listingUnavailable = appState.isLoadingListings || appState.listingsError != null;
+    final bookingUnavailable = appState.isLoadingBookings || appState.bookingsError != null;
 
     final pendingRequestsCount =
         incomingRequests.where((b) => b.status == 'pending').length;
@@ -210,21 +214,33 @@ class ProfileScreen extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              fontFamily: 'Fraunces',
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.cream,
                               height: 1.15,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            '📍 ${profile?.sector ?? 'Islamabad'} • ★ ${(profile?.rating ?? 5.0).toStringAsFixed(1)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white.withValues(alpha: 0.75),
-                            ),
+                          Row(
+                            children: [
+                              const Icon(Icons.location_on_outlined, size: 14, color: AppColors.cream),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  profile?.sector ?? 'Islamabad',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: AppColors.cream),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.star_rounded, size: 15, color: AppColors.accent),
+                              Text(
+                                (profile?.rating ?? 5.0).toStringAsFixed(1),
+                                style: const TextStyle(fontSize: 12, color: AppColors.cream),
+                              ),
+                            ],
                           ),
                           if (profile != null && profile.phone.isNotEmpty)
                             Text(
@@ -261,17 +277,17 @@ class ProfileScreen extends StatelessWidget {
                 Row(
                   children: [
                     _StatBox(
-                      value: '${myListings.length}',
+                      value: listingUnavailable ? '–' : '${myListings.length}',
                       label: 'Items Listed',
                     ),
                     const SizedBox(width: 8),
                     _StatBox(
-                      value: '${myBookings.length}',
+                      value: bookingUnavailable ? '–' : '${myBookings.length}',
                       label: 'My Bookings',
                     ),
                     const SizedBox(width: 8),
                     _StatBox(
-                      value: '$pendingRequestsCount',
+                      value: bookingUnavailable ? '–' : '$pendingRequestsCount',
                       label: 'Pending Req.',
                     ),
                   ],
@@ -281,6 +297,8 @@ class ProfileScreen extends StatelessWidget {
           ),
 
           // Switchable Tabs
+          if (appState.profileError != null)
+            LoadError(subject: 'profile', retry: appState.loadProfile),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Column(
@@ -324,7 +342,14 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
 
-                if (tab == ProfileTab.listings) ...[
+                if (showingListings ? appState.isLoadingListings : appState.isLoadingBookings)
+                  const Center(child: CircularProgressIndicator())
+                else if (showingListings ? appState.listingsError != null : appState.bookingsError != null)
+                  LoadError(
+                    subject: showingListings ? 'listings' : 'bookings',
+                    retry: showingListings ? appState.loadMyListings : appState.loadBookings,
+                  )
+                else if (tab == ProfileTab.listings) ...[
                   if (myListings.isEmpty)
                     _EmptyTabMessage("You haven't listed any items yet.")
                   else

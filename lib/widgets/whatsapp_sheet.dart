@@ -14,6 +14,14 @@ String sanitizeWhatsAppNumber(String phone) {
   return digits;
 }
 
+bool hasWhatsAppNumber(String phone) {
+  if (!RegExp(r'^\+?[0-9 ()-]+$').hasMatch(phone.trim())) return false;
+  final digits = sanitizeWhatsAppNumber(phone);
+  if (digits == '923000000000') return false;
+  if (digits.startsWith('92')) return RegExp(r'^923\d{9}$').hasMatch(digits);
+  return phone.trim().startsWith('+') && RegExp(r'^[1-9]\d{7,14}$').hasMatch(digits);
+}
+
 /// Builds a universal `https://wa.me/<digits>?text=<encoded>` link that works
 /// reliably on both Flutter Web (Chrome) and mobile devices.
 Uri buildWhatsAppUri({
@@ -58,13 +66,11 @@ class WhatsAppHandoffSheet extends StatelessWidget {
 
   Future<void> _openWhatsApp(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final digits = sanitizeWhatsAppNumber(data.number);
-
-    if (digits.isEmpty) {
+    if (!hasWhatsAppNumber(data.number)) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            'Could not open WhatsApp — please use the Copy button instead.',
+            'No valid WhatsApp number. Please use in-app chat.',
           ),
         ),
       );

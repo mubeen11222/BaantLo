@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:baantlo/theme/app_theme.dart';
 import 'package:baantlo/widgets/map_item_pin.dart';
+import 'package:baantlo/widgets/listing_icons.dart';
 
 void main() {
   group('categoryIconFor', () {
@@ -15,7 +16,7 @@ void main() {
       expect(categoryIconFor('audio'), Icons.speaker_rounded);
       expect(categoryIconFor('camping'), Icons.festival_rounded);
       expect(categoryIconFor('sports'), Icons.sports_soccer_rounded);
-      expect(categoryIconFor('ladders'), Icons.stairs_rounded);
+      expect(categoryIconFor('ladders'), Icons.home_repair_service_rounded);
       expect(categoryIconFor('something_unknown'), Icons.inventory_2_rounded);
     });
   });

@@ -96,8 +96,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Listing?'),
-        content: Text('Are you sure you want to remove "${item.title}"?'),
+        title: const Text('Remove listing?'),
+        content: Text('Remove "${item.title}"? Listings with past rentals or chats will be archived. Listings without history will be deleted. Resolve active bookings first.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -109,7 +109,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               backgroundColor: const Color(0xFFB3261E),
               foregroundColor: Colors.white,
             ),
-            child: const Text('Delete'),
+            child: const Text('Remove'),
           ),
         ],
       ),
@@ -118,9 +118,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
     setState(() => _isDeleting = true);
     try {
-      await widget.appState.deleteListing(item.id);
+      final result = await widget.appState.deleteListing(item.id);
       if (!mounted) return;
-      widget.onShowToast('Listing deleted.');
+      widget.onShowToast(result == 'archived' ? 'Listing archived.' : 'Listing deleted.');
     } catch (e) {
       if (!mounted) return;
       widget.onShowToast(SupabaseService.formatError(e));
@@ -173,7 +173,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               children: [
                 // Visual Showcase Header
                 Container(
-                  height: 208,
+                  height: 238,
                   width: double.infinity,
                   color: AppColors.primary,
                   child: Stack(
@@ -295,7 +295,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                   child: Text(
                                     item.title,
                                     style: const TextStyle(
-                                      fontSize: 16,
+                                      fontSize: 21,
+                                      letterSpacing: -0.6,
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.primary,
                                       height: 1.25,
@@ -312,24 +313,37 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                     color: AppColors.accentOpacity(0.35),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
-                                  child: Text(
-                                    '★ ${item.rating.toStringAsFixed(1)}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primary,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.star_rounded, size: 16, color: AppColors.primary),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        item.rating.toStringAsFixed(1),
+                                        semanticsLabel: 'Rated ${item.rating.toStringAsFixed(1)} out of 5',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              '📍 ${item.sector} • ${item.distance} km away',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.primaryOpacity(0.65),
-                              ),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on_outlined, size: 15, color: AppColors.muted),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    '${item.sector} • ${widget.appState.distanceKm(item).toStringAsFixed(1)} km away',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                             Row(
@@ -365,11 +379,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         _SectionCard(
                           padding: const EdgeInsets.all(14),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
                                 children: [
                                   Column(
                                     crossAxisAlignment:
@@ -416,14 +432,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
                                 children: [
                                   RichText(
                                     text: TextSpan(
                                       style: TextStyle(
-                                        fontFamily: 'Inter',
+                                        fontFamily: 'DM Sans',
                                         fontSize: 12,
                                         color: AppColors.primaryOpacity(0.75),
                                       ),
@@ -633,59 +651,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          item.owner,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.secondaryOpacity(0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: const Text(
-                                          '✓ Verified',
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.secondary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    item.responseTime,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.primaryOpacity(0.55),
-                                    ),
+                                  const Text('Listed by', style: TextStyle(fontSize: 11)),
+                                  Text(item.owner,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primary),
                                   ),
                                 ],
-                              ),
-                            ),
-                            Text(
-                              '★ ${item.rating.toStringAsFixed(1)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
                               ),
                             ),
                           ],
@@ -724,7 +696,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         ),
                         icon: const Icon(Icons.delete_outline, size: 16),
                         label: const Text(
-                          'Delete',
+                          'Remove',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -760,7 +732,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               : Row(
                   children: [
                     Expanded(
-                      child: ElevatedButton(
+                      child: ElevatedButton.icon(
                         onPressed: () => _startChat(item),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
@@ -770,8 +742,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        child: const Text(
-                          '💬 Chat in App',
+                        icon: const Icon(Icons.forum_outlined, size: 16),
+                        label: const Text(
+                          'Chat in App',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -782,7 +755,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: () => widget.onOpenWhatsApp(
+                        onPressed: widget.appState.isAuthenticated && !hasWhatsAppNumber(item.whatsapp)
+                            ? null : () => widget.onOpenWhatsApp(
                           WhatsAppSheetData(
                             owner: item.owner,
                             number: item.whatsapp,
@@ -828,7 +802,7 @@ class _SectionCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
       child: child,

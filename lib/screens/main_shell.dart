@@ -6,7 +6,6 @@ import '../widgets/bottom_nav_bar.dart';
 import '../widgets/whatsapp_sheet.dart';
 import 'add_listing_screen.dart';
 import 'auth_screen.dart';
-import 'category_screen.dart';
 import 'chat_list_screen.dart';
 import 'chat_thread_screen.dart';
 import 'home_screen.dart';
@@ -26,6 +25,8 @@ class _MainShellState extends State<MainShell> {
   WhatsAppSheetData? _waSheetData;
   String? _toastMessage;
   Timer? _toastTimer;
+  bool _showAuth = false;
+  AppTab? _pendingTab;
 
   @override
   void initState() {
@@ -42,10 +43,21 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _onStateChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (!_appState.isAuthenticated) _waSheetData = null;
+    });
   }
 
   void _openWhatsAppSheet(WhatsAppSheetData data) {
+    if (!_appState.isAuthenticated) {
+      _requireAuth();
+      return;
+    }
+    if (!hasWhatsAppNumber(data.number)) {
+      _showToast('No valid WhatsApp number. Please use in-app chat.');
+      return;
+    }
     setState(() => _waSheetData = data);
   }
 
@@ -61,18 +73,32 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
-  void _requireAuth() {
-    _showToast('Please sign in to continue.');
+  void _requireAuth({AppTab? tab}) {
+    FocusScope.of(context).unfocus();
     setState(() {
-      _appState.isGuestMode = false;
+      _pendingTab = tab;
+      _showAuth = true;
     });
   }
 
+  void _closeAuth() {
+    setState(() {
+      _pendingTab = null;
+      _showAuth = false;
+    });
+  }
+
+  void _onAuthSuccess() {
+    final tab = _pendingTab;
+    _closeAuth();
+    if (tab != null) _appState.navigateTab(tab);
+    _showToast('Welcome to BaantLo!');
+  }
+
   void _handleSelectTab(AppTab tab) {
-    final requiresAuth =
-        tab == AppTab.add || tab == AppTab.chat || tab == AppTab.profile;
+    final requiresAuth = tab == AppTab.add || tab == AppTab.chat;
     if (requiresAuth && !_appState.isAuthenticated) {
-      _requireAuth();
+      _requireAuth(tab: tab);
       return;
     }
     _appState.navigateTab(tab);
@@ -81,9 +107,11 @@ class _MainShellState extends State<MainShell> {
   Widget _buildActiveScreen() {
     switch (_appState.screen) {
       case AppScreen.home:
-        return HomeScreen(appState: _appState);
       case AppScreen.category:
-        return CategoryScreen(appState: _appState);
+        return HomeScreen(
+          appState: _appState,
+          onListItemTap: () => _handleSelectTab(AppTab.add),
+        );
       case AppScreen.detail:
         return ItemDetailScreen(
           appState: _appState,
@@ -97,28 +125,13 @@ class _MainShellState extends State<MainShell> {
           onOpenWhatsApp: _openWhatsAppSheet,
         );
       case AppScreen.add:
-        if (!_appState.isAuthenticated) {
-          return AuthScreen(
-            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
-          );
-        }
         return AddListingScreen(
           appState: _appState,
           onShowToast: _showToast,
         );
       case AppScreen.chat:
-        if (!_appState.isAuthenticated) {
-          return AuthScreen(
-            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
-          );
-        }
         return ChatListScreen(appState: _appState);
       case AppScreen.chatThread:
-        if (!_appState.isAuthenticated) {
-          return AuthScreen(
-            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
-          );
-        }
         return ChatThreadScreen(
           appState: _appState,
           onOpenWhatsApp: _openWhatsAppSheet,
@@ -126,8 +139,32 @@ class _MainShellState extends State<MainShell> {
         );
       case AppScreen.profile:
         if (!_appState.isAuthenticated) {
-          return AuthScreen(
-            onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const Icon(Icons.person_outline_rounded,
+                      size: 48, color: AppColors.primary),
+                  const SizedBox(height: 12),
+                  Text('Guest', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'You can browse all listings as a guest.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _requireAuth,
+                    child: const Text('Log In or Sign Up'),
+                  ),
+                  TextButton(
+                    onPressed: () => _handleSelectTab(AppTab.home),
+                    child: const Text('Browse listings'),
+                  ),
+                ],
+              ),
+            ),
           );
         }
         return ProfileScreen(
@@ -138,13 +175,16 @@ class _MainShellState extends State<MainShell> {
   }
 
   bool get _canNavigateBack =>
+      _showAuth ||
       _waSheetData != null ||
       _appState.screen == AppScreen.category ||
       _appState.screen == AppScreen.detail ||
       _appState.screen == AppScreen.chatThread;
 
   void _handleBack() {
-    if (_waSheetData != null) {
+    if (_showAuth) {
+      _closeAuth();
+    } else if (_waSheetData != null) {
       _closeWhatsAppSheet();
     } else {
       _appState.goBack();
@@ -152,15 +192,27 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildAppBody() {
-    if (!_appState.isAuthenticated && !_appState.isGuestMode) {
-      return SafeArea(
-        child: AuthScreen(
-          onAuthSuccess: () => _showToast('Welcome to BaantLo!'),
-          onGuestBrowse: _appState.enterGuestMode,
+    // Keep the current listing, scroll position and rental dates while signing in.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: !_showAuth,
+          maintainState: true,
+          child: _buildMarketplace(),
         ),
-      );
-    }
+        if (_showAuth)
+          SafeArea(
+            child: AuthScreen(
+              onAuthSuccess: _onAuthSuccess,
+              onGuestBrowse: _closeAuth,
+            ),
+          ),
+      ],
+    );
+  }
 
+  Widget _buildMarketplace() {
     return Container(
       color: AppColors.background,
       child: Stack(
@@ -173,7 +225,8 @@ class _MainShellState extends State<MainShell> {
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     child: KeyedSubtree(
-                      key: ValueKey(_appState.screen),
+                      key: ValueKey(_appState.screen == AppScreen.category
+                          ? AppScreen.home : _appState.screen),
                       child: _buildActiveScreen(),
                     ),
                   ),
@@ -189,7 +242,7 @@ class _MainShellState extends State<MainShell> {
 
           // Raised Center '+' FAB positioned over the bottom nav bar
           Positioned(
-            bottom: 26 + MediaQuery.of(context).padding.bottom,
+            bottom: 27 + MediaQuery.of(context).padding.bottom,
             left: 0,
             right: 0,
             child: Center(
@@ -307,12 +360,11 @@ class _MainShellState extends State<MainShell> {
                       color: AppColors.background,
                       borderRadius: BorderRadius.circular(32),
                       border: Border.all(
-                        color: AppColors.frameBezel,
-                        width: 6,
+                        color: AppColors.border,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primaryOpacity(0.20),
+                          color: AppColors.primaryOpacity(0.12),
                           blurRadius: 32,
                           offset: const Offset(0, 14),
                         ),

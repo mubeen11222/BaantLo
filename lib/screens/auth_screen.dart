@@ -94,46 +94,31 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryOpacity(0.18),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'B',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
-                  ),
-                ),
+              Image.asset(
+                'assets/images/baantlo_logo.png',
+                width: 88,
+                height: 88,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
               ),
               const SizedBox(height: 12),
               const Text(
                 'BaantLo',
                 style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
                   color: AppColors.primary,
                   letterSpacing: -0.5,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
-                'Jo pada hai, BaantLo!',
+                'jo paas hai, wo baant lo',
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Fraunces',
+                  fontStyle: FontStyle.italic,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                   color: AppColors.primaryOpacity(0.65),
                 ),
               ),
@@ -367,7 +352,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextButton(
                   onPressed: _isLoading ? null : widget.onGuestBrowse,
                   child: const Text(
-                    'Browse listings as guest →',
+                    'Back to browsing',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,

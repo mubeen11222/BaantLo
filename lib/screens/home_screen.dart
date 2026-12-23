@@ -1,489 +1,453 @@
 import 'package:flutter/material.dart';
+
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/home_banner_carousel.dart';
+import '../widgets/category_filters.dart';
 import '../widgets/item_card.dart';
+import '../widgets/load_error.dart';
 import '../widgets/location_picker.dart';
-
-class _CategoryIconStyle {
-  final IconData icon;
-  final Color iconColor;
-  final Color backgroundColor;
-
-  const _CategoryIconStyle({
-    required this.icon,
-    required this.iconColor,
-    required this.backgroundColor,
-  });
-}
+import '../widgets/margalla_skyline.dart';
 
 class HomeScreen extends StatefulWidget {
   final BaantLoState appState;
+  final VoidCallback onListItemTap;
 
-  const HomeScreen({super.key, required this.appState});
+  const HomeScreen({
+    super.key,
+    required this.appState,
+    required this.onListItemTap,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const String _logoAsset = 'assets/images/baantlo_logo.png';
-  static const Color _logoBorderColor = Color(0xFFE5E1D8);
-
-  static const Map<String, _CategoryIconStyle> _categoryStyles = {
-    'cars': _CategoryIconStyle(
-      icon: Icons.directions_car_rounded,
-      iconColor: Color(0xFF143D30),
-      backgroundColor: Color(0xFFE8F1ED),
-    ),
-    'tools': _CategoryIconStyle(
-      icon: Icons.handyman_rounded,
-      iconColor: Color(0xFFB45309),
-      backgroundColor: Color(0xFFFEF3C7),
-    ),
-    'devices': _CategoryIconStyle(
-      icon: Icons.photo_camera_rounded,
-      iconColor: Color(0xFF1D4ED8),
-      backgroundColor: Color(0xFFDBEAFE),
-    ),
-    'audio': _CategoryIconStyle(
-      icon: Icons.speaker_rounded,
-      iconColor: Color(0xFF6D28D9),
-      backgroundColor: Color(0xFFEDE9FE),
-    ),
-    'camping': _CategoryIconStyle(
-      icon: Icons.hiking_rounded,
-      iconColor: Color(0xFF047857),
-      backgroundColor: Color(0xFFD1FAE5),
-    ),
-    'ladders': _CategoryIconStyle(
-      icon: Icons.home_repair_service_rounded,
-      iconColor: Color(0xFF9A3412),
-      backgroundColor: Color(0xFFFFEDD5),
-    ),
-  };
-
-  static const _CategoryIconStyle _defaultCategoryStyle = _CategoryIconStyle(
-    icon: Icons.category_rounded,
-    iconColor: Color(0xFF143D30),
-    backgroundColor: Color(0xFFE8F1ED),
-  );
-
-  late final TextEditingController _searchController;
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController = TextEditingController(text: widget.appState.searchQuery);
-  }
-
-  @override
-  void didUpdateWidget(covariant HomeScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_searchController.text != widget.appState.searchQuery) {
-      _searchController.text = widget.appState.searchQuery;
-    }
-  }
+  late final _search = TextEditingController(text: widget.appState.searchQuery);
+  final _scroll = ScrollController();
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  _CategoryIconStyle _styleForCategory(String categoryId) {
-    return _categoryStyles[categoryId] ?? _defaultCategoryStyle;
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_search.text != widget.appState.searchQuery) {
+      _search.text = widget.appState.searchQuery;
+    }
+  }
+
+  Future<void> _pickArea() async {
+    FocusScope.of(context).unfocus();
+    final area = await showLocationPickerSheet(
+      context,
+      currentLocation: widget.appState.selectedLocationFilter,
+      includeAllOption: true,
+    );
+    if (mounted && area != null) widget.appState.setLocationFilter(area);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final filteredItems = state.filteredHomeItems;
+    final category = state.screen == AppScreen.category;
+    final results = category
+        ? state.sortedCategoryItems
+        : state.filteredHomeItems;
     final hasQuery = state.searchQuery.trim().isNotEmpty;
-
-    return Column(
-      children: [
-        // Sticky Top App Bar
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(bottom: BorderSide(color: AppColors.border)),
+    final heading = hasQuery
+        ? 'Search results'
+        : category
+        ? state.getCategoryMeta(state.selectedCategoryId).name
+        : 'Near you';
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final inset = width < 360 ? 12.0 : 20.0;
+        final columns = width < 310 || textScale > 1.4 ? 1 : 2;
+        final cardWidth = (width - inset * 2 - (columns - 1) * 14) / columns;
+        final photoHeight = (cardWidth * .93).clamp(116.0, 210.0);
+        return RefreshIndicator(
+          onRefresh: state.loadItems,
+          child: CustomScrollView(
+            key: const PageStorageKey('marketplace'),
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(
+                child: _HomeHeader(
+                  controller: _search,
+                  appState: state,
+                  inset: inset,
+                  onArea: _pickArea,
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(inset - 3, 12, inset - 3, 0),
+                sliver: SliverToBoxAdapter(
+                  child: CategoryFilters(appState: state),
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(inset, 10, inset, 6),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          heading,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.7,
+                            height: 1.15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _SortPicker(state: state),
+                    ],
+                  ),
+                ),
+              ),
+              if (state.isLoadingItems && results.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(36),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                )
+              else if (state.itemsError != null)
+                SliverToBoxAdapter(
+                  child: LoadError(
+                    subject: 'nearby rentals',
+                    retry: state.loadItems,
+                  ),
+                )
+              else if (results.isEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  sliver: const SliverToBoxAdapter(child: EmptyItemsCard()),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 18,
+                      mainAxisExtent: photoHeight + 24 + 57 * textScale,
+                    ),
+                    itemCount: results.length,
+                    itemBuilder: (context, index) {
+                      final item = results[index];
+                      return RentalItemCard(
+                        item: item,
+                        distanceKm: state.distanceKm(item),
+                        onTap: () {
+                          FocusScope.of(context).unfocus();
+                          state.openItemDetail(
+                            item.id,
+                            fromScreen: category
+                                ? AppScreen.category
+                                : AppScreen.home,
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    children: [
+                      TextButton(
+                        onPressed: () => state.navigateTab(AppTab.map),
+                        child: const Text('See on Map'),
+                      ),
+                      TextButton(
+                        onPressed: widget.onListItemTap,
+                        child: const Text('Earn from idle items →'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        );
+      },
+    );
+  }
+}
+
+class _HomeHeader extends StatelessWidget {
+  final TextEditingController controller;
+  final BaantLoState appState;
+  final double inset;
+  final VoidCallback onArea;
+  const _HomeHeader({
+    required this.controller,
+    required this.appState,
+    required this.inset,
+    required this.onArea,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final area = appState.selectedLocationFilter;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final height = (w * .47).clamp(172.0, 211.0);
+        return Stack(
+          children: [
+            Container(
+              height: height,
+              width: double.infinity,
+              color: AppColors.primary,
+              child: Stack(
                 children: [
-                  Expanded(
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: w * .4,
+                    child: const MargallaSkyline(),
+                  ),
+                  Positioned(
+                    top: 10,
+                    left: inset,
+                    right: inset,
                     child: Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _logoBorderColor),
-                          ),
-                          child: Image.asset(
-                            _logoAsset,
-                            width: 28,
-                            height: 28,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.handshake_rounded,
-                              size: 24,
-                              color: AppColors.primary,
+                        const Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: 'Baant',
+                                  children: [
+                                    TextSpan(
+                                      text: 'Lo',
+                                      style: TextStyle(color: AppColors.accent),
+                                    ),
+                                  ],
+                                ),
+                                style: TextStyle(
+                                  color: AppColors.cream,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -1.4,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'BaantLo',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                  letterSpacing: -0.4,
-                                  height: 1.05,
-                                ),
+                        Flexible(
+                          flex: 1,
+                          child: InkWell(
+                            onTap: onArea,
+                            borderRadius: BorderRadius.circular(22),
+                            child: SizedBox(
+                              height: 44,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 17,
+                                    color: AppColors.cream,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      area == TwinCitiesLocations.allFilterLabel
+                                          ? 'Islamabad & RWP'
+                                          : area,
+                                      style: const TextStyle(
+                                        color: AppColors.cream,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: AppColors.cream,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Jo paas hai, wo baant lo',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.primaryOpacity(0.60),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showLocationPickerSheet(
-                        context,
-                        currentLocation: state.selectedLocationFilter,
-                        includeAllOption: true,
-                      );
-                      if (picked != null) {
-                        state.setLocationFilter(picked);
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(999),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: AppColors.secondary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 118),
-                            child: Text(
-                              state.selectedLocationFilter ==
-                                      TwinCitiesLocations.allFilterLabel
-                                  ? 'Islamabad & RWP'
-                                  : state.selectedLocationFilter,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Search Bar
-              TextField(
-                controller: _searchController,
-                onChanged: state.setSearchQuery,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.primary,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Search drills, DSLR, cars, tents...',
-                  filled: true,
-                  fillColor: AppColors.background,
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 18,
-                    color: AppColors.primaryOpacity(0.45),
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 40,
-                  ),
-                  suffixIcon: hasQuery
-                      ? IconButton(
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 16,
-                            color: AppColors.primaryOpacity(0.55),
-                          ),
-                          onPressed: () {
-                            _searchController.clear();
-                            state.setSearchQuery('');
-                          },
-                        )
-                      : null,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: AppColors.secondaryOpacity(0.6),
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        // Scrollable Body
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-            children: [
-              // Auto-Scrolling Promo Banner Carousel
-              HomeBannerCarousel(
-                onListItemTap: () => state.navigateTab(AppTab.add),
-                onBrowseNearbyTap: () => state.navigateTab(AppTab.map),
-              ),
-              const SizedBox(height: 18),
-
-              // Browse Categories (6-item grid with soft-tinted Material icons)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Browse Categories',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  Text(
-                    'Tap to open',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.primaryOpacity(0.55),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: BaantLoState.categories.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 0.86,
-                ),
-                itemBuilder: (context, index) {
-                  final cat = BaantLoState.categories[index];
-                  final count = state.countItemsInCategory(cat.id);
-                  final style = _styleForCategory(cat.id);
-
-                  return Material(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: () => state.openCategory(cat.id),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Positioned(
+                    left: inset,
+                    top: 60,
+                    bottom: 42,
+                    width: w * .43,
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: Text.rich(
+                        const TextSpan(
+                          text: 'Aaj kya\n',
                           children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: style.backgroundColor,
-                                borderRadius: BorderRadius.circular(12),
+                            TextSpan(
+                              text: 'chahiye?',
+                              style: TextStyle(
+                                color: AppColors.accent,
+                                fontStyle: FontStyle.italic,
                               ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                style.icon,
-                                size: 22,
-                                color: style.iconColor,
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  cat.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                    height: 1.15,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '$count ${count == 1 ? 'ad' : 'ads'}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.primaryOpacity(0.55),
-                                  ),
-                                ),
-                              ],
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-
-              // Trending Near You / Search Results
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    hasQuery ? 'Search Results' : 'Trending Near You',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => state.navigateTab(AppTab.map),
-                    child: const Text(
-                      'See on Map',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.secondary,
+                        style: TextStyle(
+                          fontFamily: 'Fraunces',
+                          fontSize: (w * .10).clamp(32.0, 42.0),
+                          height: 1,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -1.3,
+                          color: AppColors.cream,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              if (state.isLoadingItems && filteredItems.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(inset, height - 25, inset, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryOpacity(.10),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: TextField(
+                  controller: controller,
+                  onChanged: appState.setSearchQuery,
+                  textInputAction: TextInputAction.search,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w500,
                   ),
-                )
-              else if (state.itemsError != null && filteredItems.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        state.itemsError!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.primaryOpacity(0.75),
-                        ),
+                  decoration: InputDecoration(
+                    hintText: 'Search cars, drills, cameras…',
+                    hintStyle: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.muted,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: AppColors.primary,
+                      size: 23,
+                    ),
+                    suffixIcon: controller.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              controller.clear();
+                              appState.setSearchQuery('');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 15,
+                      horizontal: 16,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: const BorderSide(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: const BorderSide(
+                        color: AppColors.secondary,
+                        width: 1.5,
                       ),
-                      const SizedBox(height: 10),
-                      ElevatedButton(
-                        onPressed: state.loadItems,
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
-              else if (filteredItems.isEmpty)
-                const EmptyItemsCard()
-              else
-                ...filteredItems.map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: RentalItemCard(
-                      item: item,
-                      category: state.getCategoryMeta(item.category),
-                      onTap: () => state.openItemDetail(
-                        item.id,
-                        fromScreen: AppScreen.home,
-                      ),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SortPicker extends StatelessWidget {
+  final BaantLoState state;
+  const _SortPicker({required this.state});
+  static const labels = {
+    CategorySort.nearest: 'Nearest',
+    CategorySort.lowest: 'Lowest price',
+    CategorySort.top: 'Top rated',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<CategorySort>(
+      tooltip: 'Sort rentals',
+      initialValue: state.categorySort,
+      onSelected: state.setCategorySort,
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      itemBuilder: (_) => [
+        for (final entry in labels.entries)
+          PopupMenuItem(value: entry.key, child: Text(entry.value)),
       ],
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.swap_vert_rounded,
+              size: 18,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              labels[state.categorySort]!,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

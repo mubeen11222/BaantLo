@@ -11,7 +11,7 @@ class ListingService {
     try {
       rows = await _client
           .from('items')
-          .select('*, profiles:owner_id(full_name, phone)')
+          .select(uid == null ? '*, profiles:owner_id(full_name)' : '*, profiles:owner_id(full_name, phone)')
           .eq('is_available', true)
           .order('created_at', ascending: false);
     } on PostgrestException catch (e) {
@@ -55,6 +55,7 @@ class ListingService {
     }
 
     return (rows as List)
+        .where((row) => row['archived_at'] == null)
         .map((row) => RentalItem.fromMap(
               row as Map<String, dynamic>,
               currentUserId: userId,
@@ -68,7 +69,7 @@ class ListingService {
     try {
       row = await _client
           .from('items')
-          .select('*, profiles:owner_id(full_name, phone)')
+          .select(uid == null ? '*, profiles:owner_id(full_name)' : '*, profiles:owner_id(full_name, phone)')
           .eq('id', itemId)
           .single();
     } on PostgrestException catch (e) {
@@ -272,16 +273,13 @@ class ListingService {
     return RentalItem.fromMap(updated, currentUserId: uid);
   }
 
-  Future<void> deleteListing(String itemId) async {
+  Future<String> deleteListing(String itemId) async {
     final uid = SupabaseService.currentUserId;
     if (uid == null) {
       throw const AuthException('Please sign in to delete your listing.');
     }
 
-    await _client
-        .from('items')
-        .delete()
-        .eq('id', itemId)
-        .eq('owner_id', uid);
+    // Never fall back to a cascading DELETE on older databases.
+    return await _client.rpc<String>('remove_listing', params: {'listing_id': itemId});
   }
 }

@@ -37,6 +37,7 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    _selectedPinId = widget.appState.selectedMapItemOrNull?.id;
     _cameraAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 340),
@@ -62,26 +63,13 @@ class _MapScreenState extends State<MapScreen>
   }
 
   List<RentalItem> get _filteredItems {
-    final all = widget.appState.items;
+    final all = widget.appState.itemsInLocation.toList();
     if (_selectedCategoryFilter == 'all') return all;
     return all.where((i) => i.category == _selectedCategoryFilter).toList();
   }
 
-  LatLng _itemPoint(RentalItem item) => LocationCoordinates.resolveForItem(
-        latitude: item.latitude,
-        longitude: item.longitude,
-        sector: item.sector,
-        seed: item.id,
-      );
-
-  LatLng get _referenceCenter {
-    final profileSector = widget.appState.currentProfile?.sector;
-    if (profileSector != null && profileSector.trim().isNotEmpty) {
-      return LocationCoordinates.lookupSector(profileSector) ??
-          LocationCoordinates.defaultCenter;
-    }
-    return LocationCoordinates.defaultCenter;
-  }
+  LatLng _itemPoint(RentalItem item) => widget.appState.itemPoint(item);
+  LatLng get _referenceCenter => widget.appState.referenceCenter;
 
   void _animateCameraTo(LatLng destCenter, double destZoom) {
     final startCenter = _mapController.camera.center;
@@ -142,6 +130,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _dismissPreview() {
     if (_selectedPinId != null) {
+      widget.appState.selectMapPin('');
       setState(() => _selectedPinId = null);
     }
   }
@@ -167,7 +156,7 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   Widget build(BuildContext context) {
-    final allItems = widget.appState.items;
+    final allItems = widget.appState.itemsInLocation.toList();
     final items = _filteredItems;
 
     RentalItem? selectedItem;
@@ -181,9 +170,9 @@ class _MapScreenState extends State<MapScreen>
     }
 
     final userCenter = _referenceCenter;
-    final initialCenter = items.isNotEmpty
-        ? _itemPoint(items.first)
-        : userCenter;
+    final initialCenter = selectedItem != null
+        ? _itemPoint(selectedItem)
+        : items.isNotEmpty ? _itemPoint(items.first) : userCenter;
 
     // Order markers so the selected pin renders cleanly on top
     final orderedItems = selectedItem == null
@@ -203,7 +192,7 @@ class _MapScreenState extends State<MapScreen>
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: initialCenter,
-                initialZoom: 12.5,
+                initialZoom: selectedItem == null ? 12.5 : 13.2,
                 minZoom: 9.5,
                 maxZoom: 18.0,
                 onTap: (_, _) => _dismissPreview(),
@@ -322,15 +311,16 @@ class _MapScreenState extends State<MapScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Nearby Rentals Map',
+                              'Nearby rentals',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                                fontFamily: 'Fraunces',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
                                 color: AppColors.primary,
                               ),
                             ),
                             Text(
-                              '${items.length} of ${allItems.length} items across Islamabad & RWP',
+                              '${items.length} of ${allItems.length} listings in this area',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -392,6 +382,7 @@ class _MapScreenState extends State<MapScreen>
                                         i.category == cat.id,
                                   )) {
                                 _selectedPinId = null;
+                                widget.appState.selectMapPin('');
                               }
                             }),
                           ),
@@ -495,12 +486,10 @@ class _MapScreenState extends State<MapScreen>
                           item: selectedItem,
                           category: widget.appState
                               .getCategoryMeta(selectedItem.category),
-                          distanceKm: LocationCoordinates.distanceKm(
-                            userCenter,
-                            _itemPoint(selectedItem),
-                          ),
+                          distanceKm: widget.appState.distanceKm(selectedItem),
                           onDismiss: _dismissPreview,
-                          onOpenWhatsApp: () => widget.onOpenWhatsApp(
+                          onOpenWhatsApp: widget.appState.isAuthenticated && !hasWhatsAppNumber(selectedItem.whatsapp)
+                              ? null : () => widget.onOpenWhatsApp(
                             WhatsAppSheetData(
                               owner: selectedItem!.owner,
                               number: selectedItem.whatsapp,
@@ -620,7 +609,7 @@ class _MapItemPreviewCard extends StatelessWidget {
   final RentalCategory category;
   final double distanceKm;
   final VoidCallback onDismiss;
-  final VoidCallback onOpenWhatsApp;
+  final VoidCallback? onOpenWhatsApp;
   final VoidCallback onViewDetails;
 
   const _MapItemPreviewCard({
@@ -745,7 +734,7 @@ class _MapItemPreviewCard extends StatelessWidget {
                       children: [
                         RichText(
                           text: TextSpan(
-                            style: const TextStyle(fontFamily: 'Inter'),
+                            style: const TextStyle(fontFamily: 'DM Sans'),
                             children: [
                               TextSpan(
                                 text: formatPKR(item.price),
