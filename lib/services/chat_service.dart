@@ -5,17 +5,46 @@ import 'supabase_service.dart';
 class ChatService {
   final SupabaseClient _client = SupabaseService.client;
 
+  static const String _richChatSelect =
+      '*, items:item_id(title, category, price, price_unit, location, emoji, image_urls), '
+      'renter:renter_id(full_name, phone, sector, avatar_url, rating), '
+      'owner:owner_id(full_name, phone, sector, avatar_url, rating)';
+
+  static const String _minimalChatSelect =
+      '*, items:item_id(title), renter:renter_id(full_name, phone), owner:owner_id(full_name, phone)';
+
+  List<String> _parseUrls(dynamic raw) {
+    if (raw is List) {
+      return raw
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
   Future<List<ChatThread>> fetchMyChats() async {
     final uid = SupabaseService.currentUserId;
     if (uid == null) return [];
 
-    final rows = await _client
-        .from('chats')
-        .select(
-          '*, items:item_id(title), renter:renter_id(full_name, phone), owner:owner_id(full_name, phone)',
-        )
-        .or('renter_id.eq.$uid,owner_id.eq.$uid')
-        .order('last_message_at', ascending: false);
+    dynamic rows;
+    try {
+      rows = await _client
+          .from('chats')
+          .select(_richChatSelect)
+          .or('renter_id.eq.$uid,owner_id.eq.$uid')
+          .order('last_message_at', ascending: false);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204' || e.code == '42703') {
+        rows = await _client
+            .from('chats')
+            .select(_minimalChatSelect)
+            .or('renter_id.eq.$uid,owner_id.eq.$uid')
+            .order('last_message_at', ascending: false);
+      } else {
+        rethrow;
+      }
+    }
 
     final threads = <ChatThread>[];
     for (final raw in (rows as List)) {
@@ -46,9 +75,19 @@ class ChatService {
           id: chatId,
           itemId: row['item_id']?.toString() ?? '',
           itemTitle: (itemMap?['title'] ?? 'Rental Item').toString(),
+          itemCategory: (itemMap?['category'] ?? '').toString(),
+          itemPrice: (itemMap?['price'] as num?)?.round() ?? 0,
+          itemPriceUnit: (itemMap?['price_unit'] ?? 'day').toString(),
+          itemLocation: (itemMap?['location'] ?? '').toString(),
+          itemEmoji: (itemMap?['emoji'] ?? '📦').toString(),
+          itemImageUrls: _parseUrls(itemMap?['image_urls']),
           renterId: renterId,
           ownerId: ownerId,
+          contactId: isRenter ? ownerId : renterId,
           contactName: (otherProfile?['full_name'] ?? 'BaantLo User').toString(),
+          contactAvatarUrl: otherProfile?['avatar_url']?.toString(),
+          contactSector: (otherProfile?['sector'] ?? '').toString(),
+          contactRating: (otherProfile?['rating'] as num?)?.toDouble() ?? 5.0,
           whatsapp: (otherProfile?['phone'] ?? '').toString(),
           unread: (unreadRows as List).length,
           time: lastAt != null ? formatTimeShort(lastAt.toLocal()) : 'Now',
@@ -71,15 +110,28 @@ class ChatService {
       throw Exception('You cannot start a chat with yourself.');
     }
 
-    final existing = await _client
-        .from('chats')
-        .select(
-          '*, items:item_id(title), renter:renter_id(full_name, phone), owner:owner_id(full_name, phone)',
-        )
-        .eq('item_id', item.id)
-        .eq('renter_id', uid)
-        .eq('owner_id', item.ownerId)
-        .maybeSingle();
+    Map<String, dynamic>? existing;
+    try {
+      existing = await _client
+          .from('chats')
+          .select(_richChatSelect)
+          .eq('item_id', item.id)
+          .eq('renter_id', uid)
+          .eq('owner_id', item.ownerId)
+          .maybeSingle();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204' || e.code == '42703') {
+        existing = await _client
+            .from('chats')
+            .select(_minimalChatSelect)
+            .eq('item_id', item.id)
+            .eq('renter_id', uid)
+            .eq('owner_id', item.ownerId)
+            .maybeSingle();
+      } else {
+        rethrow;
+      }
+    }
 
     final Map<String, dynamic> row;
     if (existing != null) {
@@ -94,9 +146,7 @@ class ChatService {
             'last_message': '',
             'last_message_at': DateTime.now().toUtc().toIso8601String(),
           })
-          .select(
-            '*, items:item_id(title), renter:renter_id(full_name, phone), owner:owner_id(full_name, phone)',
-          )
+          .select(_richChatSelect)
           .single();
     }
 
@@ -109,9 +159,21 @@ class ChatService {
       id: chatId,
       itemId: item.id,
       itemTitle: (itemMap?['title'] ?? item.title).toString(),
+      itemCategory: (itemMap?['category'] ?? item.category).toString(),
+      itemPrice: (itemMap?['price'] as num?)?.round() ?? item.price,
+      itemPriceUnit: (itemMap?['price_unit'] ?? item.priceUnit).toString(),
+      itemLocation: (itemMap?['location'] ?? item.sector).toString(),
+      itemEmoji: (itemMap?['emoji'] ?? item.emoji).toString(),
+      itemImageUrls: _parseUrls(itemMap?['image_urls']).isNotEmpty
+          ? _parseUrls(itemMap?['image_urls'])
+          : item.imageUrls,
       renterId: uid,
       ownerId: item.ownerId,
+      contactId: item.ownerId,
       contactName: (ownerProfile?['full_name'] ?? item.owner).toString(),
+      contactAvatarUrl: ownerProfile?['avatar_url']?.toString(),
+      contactSector: (ownerProfile?['sector'] ?? '').toString(),
+      contactRating: (ownerProfile?['rating'] as num?)?.toDouble() ?? 5.0,
       whatsapp: (ownerProfile?['phone'] ?? item.whatsapp).toString(),
       unread: 0,
       time: 'Now',

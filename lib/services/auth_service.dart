@@ -123,6 +123,36 @@ class AuthService {
     return UserProfile.fromMap(data);
   }
 
+  /// Fetches another user's public profile info. Guests only request public
+  /// `(id, full_name)` columns per DB grants; signed-in users get sector,
+  /// avatar, rating, and contact phone.
+  Future<UserProfile?> fetchPublicProfile(String userId) async {
+    final trimmed = userId.trim();
+    if (trimmed.isEmpty) return null;
+
+    final selectCols = isAuthenticated
+        ? 'id, full_name, phone, sector, avatar_url, rating, created_at'
+        : 'id, full_name';
+
+    try {
+      final data = await _client
+          .from('profiles')
+          .select(selectCols)
+          .eq('id', trimmed)
+          .maybeSingle();
+      if (data == null) return null;
+      return UserProfile.fromMap(data);
+    } on PostgrestException {
+      final fallback = await _client
+          .from('profiles')
+          .select('id, full_name')
+          .eq('id', trimmed)
+          .maybeSingle();
+      if (fallback == null) return null;
+      return UserProfile.fromMap(fallback);
+    }
+  }
+
   Future<UserProfile> updateProfile({
     required String fullName,
     required String phone,

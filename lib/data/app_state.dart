@@ -51,6 +51,9 @@ class BaantLoState extends ChangeNotifier {
 
   StreamSubscription<AuthState>? _authSub;
   RealtimeChannel? _activeChatChannel;
+  final Map<String, Future<void>> _pendingReadUpdates = {};
+  final Set<String> _sessionReadChatIds = {};
+  final Map<String, int> _sessionReadMessageCounts = {};
 
   List<RentalItem> _items = [];
   List<RentalItem> _myListings = [];
@@ -252,11 +255,22 @@ class BaantLoState extends ChangeNotifier {
     chatsError = null;
     notifyListeners();
     try {
+      // Wait for any in-flight markChatAsRead updates so unread counts don't
+      // race and reappear when navigating back to the Messages list.
+      if (_pendingReadUpdates.isNotEmpty) {
+        await Future.wait(
+          _pendingReadUpdates.values.map((f) => f.catchError((_) {})),
+        );
+      }
       final fetched = await _chatService.fetchMyChats();
       if (!current()) return;
       for (final thread in fetched) {
         final existing = _chats.where((c) => c.id == thread.id).firstOrNull;
         if (existing != null) thread.messages.addAll(existing.messages);
+        if (_sessionReadChatIds.contains(thread.id) &&
+            thread.unread <= (_sessionReadMessageCounts[thread.id] ?? 0)) {
+          thread.unread = 0;
+        }
       }
       _chats = fetched;
     } catch (e) {
@@ -270,8 +284,21 @@ class BaantLoState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _sessionReadChatIds.clear();
+    _sessionReadMessageCounts.clear();
+    _pendingReadUpdates.clear();
     await _authService.signOut();
     navigateTab(AppTab.home);
+  }
+
+  Future<UserProfile?> fetchPublicProfile(String userId) {
+    return _authService.fetchPublicProfile(userId);
+  }
+
+  List<RentalItem> activeListingsForOwner(String ownerId) {
+    final trimmed = ownerId.trim();
+    if (trimmed.isEmpty) return const [];
+    return _items.where((i) => i.ownerId == trimmed && i.isAvailable).toList();
   }
 
   Future<void> updateProfile({
@@ -465,6 +492,7 @@ class BaantLoState extends ChangeNotifier {
       if (previousScreen == AppScreen.home) activeTab = AppTab.home;
       if (previousScreen == AppScreen.map) activeTab = AppTab.map;
       if (previousScreen == AppScreen.profile) activeTab = AppTab.profile;
+      if (previousScreen == AppScreen.chatThread) activeTab = AppTab.chat;
     } else if (screen == AppScreen.chatThread) {
       _unsubscribeActiveChat();
       screen = AppScreen.chat;
@@ -611,16 +639,28 @@ class BaantLoState extends ChangeNotifier {
 
     Future<void> markRead() async {
       if (!visible()) return;
+      final thread = activeChatOrNull!;
+      final incomingCount = thread.messages.where((m) => !m.isMe).length;
+      final priorUnread = thread.unread;
+      final readCount = incomingCount > priorUnread ? incomingCount : priorUnread;
+      // Clear unread immediately once messages are visible to the user
+      thread.unread = 0;
+      _sessionReadChatIds.add(chatId);
+      _sessionReadMessageCounts[chatId] = readCount;
+      notifyListeners();
+
+      final updateFuture = _chatService.markChatAsRead(chatId);
+      _pendingReadUpdates[chatId] = updateFuture;
       try {
-        await _chatService.markChatAsRead(chatId);
-        if (visible()) {
-          activeChatOrNull!.unread = 0;
-          notifyListeners();
-        }
+        await updateFuture;
       } catch (e) {
         if (visible()) {
           threadError = SupabaseService.formatError(e);
           notifyListeners();
+        }
+      } finally {
+        if (_pendingReadUpdates[chatId] == updateFuture) {
+          _pendingReadUpdates.remove(chatId);
         }
       }
     }

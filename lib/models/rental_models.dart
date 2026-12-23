@@ -20,6 +20,7 @@ class UserProfile {
   final String sector;
   final String? avatarUrl;
   final double rating;
+  final DateTime? createdAt;
 
   const UserProfile({
     required this.id,
@@ -29,6 +30,7 @@ class UserProfile {
     required this.sector,
     this.avatarUrl,
     this.rating = 5.0,
+    this.createdAt,
   });
 
   String get initials {
@@ -50,6 +52,7 @@ class UserProfile {
       sector: (map['sector'] ?? map['location'] ?? 'F-9, Islamabad').toString(),
       avatarUrl: map['avatar_url']?.toString(),
       rating: (map['rating'] as num?)?.toDouble() ?? 5.0,
+      createdAt: DateTime.tryParse(map['created_at']?.toString() ?? ''),
     );
   }
 }
@@ -307,9 +310,19 @@ class ChatThread {
   final String id;
   final String itemId;
   final String itemTitle;
+  final String itemCategory;
+  final int itemPrice;
+  final String itemPriceUnit;
+  final String itemLocation;
+  final String itemEmoji;
+  final List<String> itemImageUrls;
   final String renterId;
   final String ownerId;
+  final String contactId;
   final String contactName;
+  final String? contactAvatarUrl;
+  final String contactSector;
+  final double contactRating;
   final String whatsapp;
   int unread;
   String time;
@@ -320,9 +333,19 @@ class ChatThread {
     required this.id,
     required this.itemId,
     required this.itemTitle,
+    this.itemCategory = '',
+    this.itemPrice = 0,
+    this.itemPriceUnit = 'day',
+    this.itemLocation = '',
+    this.itemEmoji = '📦',
+    this.itemImageUrls = const [],
     this.renterId = '',
     this.ownerId = '',
+    this.contactId = '',
     required this.contactName,
+    this.contactAvatarUrl,
+    this.contactSector = '',
+    this.contactRating = 5.0,
     required this.whatsapp,
     required this.unread,
     required this.time,
@@ -337,6 +360,14 @@ class ChatThread {
     return letters.length >= 2
         ? letters.substring(0, 2).toUpperCase()
         : letters.toUpperCase();
+  }
+
+  String? get primaryItemImageUrl {
+    final owned = ownerPhotos(itemImageUrls);
+    if (owned.isNotEmpty) return owned.first;
+    final refKey = referencePhoto(itemTitle, itemCategory);
+    if (refKey != null) return photoAsset(refKey);
+    return null;
   }
 }
 

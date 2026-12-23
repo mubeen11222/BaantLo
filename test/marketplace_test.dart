@@ -744,6 +744,59 @@ void main() {
     },
   );
 
+  testWidgets(
+    'reading a chat clears unread badge, floating item card opens ad, and contact profile opens',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(440, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await login();
+      await tester.pumpWidget(const BaantLoApp());
+      await tester.pumpAndSettle();
+      final state = tester.widget<HomeScreen>(find.byType(HomeScreen)).appState;
+
+      // Unread count starts at 1 from mock backend
+      expect(state.totalUnreadChats, 1);
+      state.navigateTab(AppTab.chat);
+      await tester.pumpAndSettle();
+      expect(find.text('Test Owner'), findsOneWidget);
+
+      // Open thread -> unread clears to 0
+      await tester.tap(find.text('Test Owner'));
+      await tester.pumpAndSettle();
+      expect(state.totalUnreadChats, 0);
+
+      // Floating listing reference card is visible and clickable to open Item Detail
+      expect(find.text('RENTING ITEM'), findsOneWidget);
+      expect(find.text('View Ad'), findsOneWidget);
+      await tester.tap(find.text('View Ad'));
+      await tester.pumpAndSettle();
+      expect(state.screen, AppScreen.detail);
+      expect(find.text('Drill'), findsOneWidget);
+
+      // Back from Item Detail returns directly to the Chat Thread
+      state.goBack();
+      await tester.pumpAndSettle();
+      expect(state.screen, AppScreen.chatThread);
+
+      // Clicking other person's header opens their Public Profile sheet
+      await tester.tap(find.text('Tap to view profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Active Ads'), findsOneWidget);
+      expect(find.text('03001234567'), findsOneWidget);
+
+      // Dismiss sheet & go back to Messages -> unread stays 0
+      await tester.tap(find.byTooltip('Close profile'));
+      await tester.pumpAndSettle();
+      state.goBack();
+      await tester.pumpAndSettle();
+      expect(state.screen, AppScreen.chat);
+      expect(state.totalUnreadChats, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 55));
+      await tester.pump(const Duration(seconds: 10));
+    },
+  );
+
   testWidgets('profile hero anchors flush at top with BaantLo heading and skyline', (
     tester,
   ) async {

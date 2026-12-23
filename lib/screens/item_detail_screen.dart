@@ -7,6 +7,8 @@ import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/listing_icons.dart';
 import '../widgets/listing_image.dart';
+import '../widgets/public_profile_sheet.dart';
+import '../widgets/user_avatar.dart';
 import '../widgets/whatsapp_sheet.dart';
 
 class ItemDetailScreen extends StatefulWidget {
@@ -699,43 +701,102 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Owner Card
-                      _SectionCard(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                item.ownerInitials,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.accent,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Listed by', style: TextStyle(fontSize: 11)),
-                                  Text(item.owner,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primary),
+                      // Owner Card (clickable to view owner's public profile)
+                      Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: item.ownerId.isEmpty
+                              ? null
+                              : () => showPublicProfileSheet(
+                                    context,
+                                    appState: widget.appState,
+                                    userId: item.ownerId,
+                                    fallbackName: item.owner,
+                                    fallbackSector: item.sector,
+                                    fallbackRating: item.rating,
+                                    fallbackPhone: item.whatsapp,
+                                    contextItemTitle: item.title,
+                                    onOpenItem: (otherItem) =>
+                                        widget.appState.openItemDetail(
+                                      otherItem.id,
+                                      fromScreen: AppScreen.detail,
+                                    ),
+                                    onOpenWhatsApp: widget.onOpenWhatsApp,
+                                    onShowToast: widget.onShowToast,
                                   ),
-                                ],
-                              ),
+                          child: _SectionCard(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                UserAvatar(
+                                  avatarUrl: null,
+                                  initials: item.ownerInitials,
+                                  size: 42,
+                                  borderRadius: 14,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Listed by',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                      Text(
+                                        item.owner,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (item.ownerId.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.background,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border:
+                                          Border.all(color: AppColors.border),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Profile',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                        SizedBox(width: 2),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 14,
+                                          color: AppColors.primary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ],

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../widgets/margalla_skyline.dart';
 import '../widgets/load_error.dart';
+import '../widgets/public_profile_sheet.dart';
+import '../widgets/user_avatar.dart';
 import '../data/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -64,22 +66,34 @@ class ChatListScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            chat.contactInitials,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.accent,
-                            ),
-                          ),
+                        UserAvatar(
+                          avatarUrl: chat.contactAvatarUrl,
+                          initials: chat.contactInitials,
+                          size: 46,
+                          borderRadius: 15,
+                          onTap: () {
+                            final otherId = chat.contactId.isNotEmpty
+                                ? chat.contactId
+                                : (appState.currentUserId == chat.renterId
+                                    ? chat.ownerId
+                                    : chat.renterId);
+                            if (otherId.isEmpty) return;
+                            showPublicProfileSheet(
+                              context,
+                              appState: appState,
+                              userId: otherId,
+                              fallbackName: chat.contactName,
+                              fallbackAvatarUrl: chat.contactAvatarUrl,
+                              fallbackSector: chat.contactSector,
+                              fallbackRating: chat.contactRating,
+                              fallbackPhone: chat.whatsapp,
+                              contextItemTitle: chat.itemTitle,
+                              onOpenItem: (item) => appState.openItemDetail(
+                                item.id,
+                                fromScreen: AppScreen.chat,
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(width: 12),
                         Expanded(
