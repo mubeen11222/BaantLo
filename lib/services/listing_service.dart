@@ -273,6 +273,20 @@ class ListingService {
     return RentalItem.fromMap(updated, currentUserId: uid);
   }
 
+  Future<void> setItemAvailability({
+    required String itemId,
+    required bool isAvailable,
+  }) async {
+    final uid = SupabaseService.currentUserId;
+    if (uid == null) return;
+
+    await _client
+        .from('items')
+        .update({'is_available': isAvailable})
+        .eq('id', itemId)
+        .eq('owner_id', uid);
+  }
+
   Future<String> deleteListing(String itemId) async {
     final uid = SupabaseService.currentUserId;
     if (uid == null) {

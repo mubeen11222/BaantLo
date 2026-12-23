@@ -598,15 +598,59 @@ class BaantLoState extends ChangeNotifier {
     return record;
   }
 
+  BookingRecord? activeAcceptedBookingForItem(String itemId) {
+    for (final b in _incomingRequests) {
+      if (b.itemId == itemId && b.status == 'accepted') {
+        return b;
+      }
+    }
+    return null;
+  }
+
   Future<void> updateBookingStatus({
     required String bookingId,
     required String status,
   }) async {
-    await _bookingService.updateBookingStatus(
+    final updated = await _bookingService.updateBookingStatus(
       bookingId: bookingId,
       status: status,
     );
-    await loadBookings();
+
+    // Keep listing visibility synced with active rentals:
+    // - Accepting a request hides the item from Home/Map while rented out.
+    // - Marking completed restores availability (if no other accepted booking exists).
+    final uid = currentUserId;
+    if (uid != null && updated.ownerId == uid) {
+      if (status == 'accepted') {
+        try {
+          await _listingService.setItemAvailability(
+            itemId: updated.itemId,
+            isAvailable: false,
+          );
+        } catch (_) {}
+      } else if (status == 'completed') {
+        final hasOtherAccepted = _incomingRequests.any(
+          (b) =>
+              b.id != updated.id &&
+              b.itemId == updated.itemId &&
+              b.status == 'accepted',
+        );
+        if (!hasOtherAccepted) {
+          try {
+            await _listingService.setItemAvailability(
+              itemId: updated.itemId,
+              isAvailable: true,
+            );
+          } catch (_) {}
+        }
+      }
+    }
+
+    await Future.wait([
+      loadBookings(),
+      loadItems(),
+      loadMyListings(),
+    ]);
   }
 
   Future<void> startChatWithItem(RentalItem item) async {

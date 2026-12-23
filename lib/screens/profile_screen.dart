@@ -620,6 +620,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ...myListings.map(
                           (item) => _MyListingRow(
                             item: item,
+                            activeRental: appState
+                                .activeAcceptedBookingForItem(item.id),
                             onOpen: () => appState.openItemDetail(
                               item.id,
                               fromScreen: AppScreen.profile,
@@ -1258,17 +1260,37 @@ class _FloatingStatCell extends StatelessWidget {
 
 class _MyListingRow extends StatelessWidget {
   final RentalItem item;
+  final BookingRecord? activeRental;
   final VoidCallback onOpen;
   final VoidCallback onEdit;
 
   const _MyListingRow({
     required this.item,
+    this.activeRental,
     required this.onOpen,
     required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
+    final rental = activeRental;
+    final isRented = rental != null;
+    final badgeText = isRented
+        ? 'Rented'
+        : item.isAvailable
+            ? 'Active'
+            : 'Paused';
+    final badgeBg = isRented
+        ? AppColors.accentOpacity(0.38)
+        : item.isAvailable
+            ? AppColors.secondaryOpacity(0.14)
+            : AppColors.border;
+    final badgeFg = isRented
+        ? AppColors.primary
+        : item.isAvailable
+            ? AppColors.secondary
+            : AppColors.primaryOpacity(0.6);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -1281,7 +1303,11 @@ class _MyListingRow extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(
+                color: isRented
+                    ? AppColors.accent.withValues(alpha: 0.7)
+                    : AppColors.border,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: AppColors.primaryOpacity(0.04),
@@ -1345,6 +1371,19 @@ class _MyListingRow extends StatelessWidget {
                           color: AppColors.secondary,
                         ),
                       ),
+                      if (isRented) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Rented to ${rental.renterName} · ${formatDateShort(rental.startDate)}–${formatDateShort(rental.endDate)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1358,19 +1397,15 @@ class _MyListingRow extends StatelessWidget {
                         vertical: 3.5,
                       ),
                       decoration: BoxDecoration(
-                        color: item.isAvailable
-                            ? AppColors.secondaryOpacity(0.14)
-                            : AppColors.border,
+                        color: badgeBg,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        item.isAvailable ? 'Active' : 'Paused',
+                        badgeText,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: item.isAvailable
-                              ? AppColors.secondary
-                              : AppColors.primaryOpacity(0.6),
+                          color: badgeFg,
                         ),
                       ),
                     ),
